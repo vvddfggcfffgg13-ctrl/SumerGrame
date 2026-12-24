@@ -39,6 +39,7 @@ data class SumerGlassTokens(
     val destructive: Color,
     val warning: Color,
     val canvas: Color,
+    val surfaceMuted: Color,
 )
 
 private val DarkGlassTokens = SumerGlassTokens(
@@ -57,6 +58,7 @@ private val DarkGlassTokens = SumerGlassTokens(
     destructive = RoseDestructive,
     warning = AmberWarning,
     canvas = ObsidianBlack,
+    surfaceMuted = SurfaceMutedDark,
 )
 
 private val LightGlassTokens = SumerGlassTokens(
@@ -75,6 +77,7 @@ private val LightGlassTokens = SumerGlassTokens(
     destructive = RoseDestructive,
     warning = AmberWarning,
     canvas = FrostCanvas,
+    surfaceMuted = SurfaceMutedLight,
 )
 
 val LocalSumerGlass = staticCompositionLocalOf { DarkGlassTokens }
@@ -107,7 +110,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerLow = VoidSurface,
     surfaceContainer = ElevatedObsidian,
     surfaceContainerHigh = CardObsidian,
-    surfaceContainerHighest = Color(0xFF1E2432),
+    surfaceContainerHighest = SurfaceMutedDark,
     outline = GlassDarkBorder,
     outlineVariant = DarkHairline,
     error = RoseDestructive,
@@ -133,9 +136,9 @@ private val LightColorScheme = lightColorScheme(
     onSurfaceVariant = LightTextSecondary,
     surfaceContainerLowest = FrostSurface,
     surfaceContainerLow = FrostElevated,
-    surfaceContainer = Color(0xFFECEFF5),
-    surfaceContainerHigh = Color(0xFFE4E8F0),
-    surfaceContainerHighest = Color(0xFFDCE2EC),
+    surfaceContainer = Color(0xFFEBEBF0),
+    surfaceContainerHigh = SurfaceMutedLight,
+    surfaceContainerHighest = Color(0xFFDCDCE2),
     outline = GlassLightBorder,
     outlineVariant = LightHairline,
     error = RoseDestructive,

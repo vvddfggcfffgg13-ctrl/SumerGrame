@@ -54,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -76,9 +75,8 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
-import com.example.ui.theme.ElectricBlue
-import com.example.ui.theme.IceCyan
 import com.example.ui.theme.SumerTheme
 import com.example.ui.theme.ThemeMode
 
@@ -138,9 +136,17 @@ fun ProfileScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(150.dp)
-                                .background(Brush.linearGradient(listOf(ElectricBlue.copy(alpha = 0.45f), Color(0xFF0A1428), IceCyan.copy(alpha = 0.25f)))),
-                        )
+                                .height(144.dp)
+                                .background(glass.surfaceMuted),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(0.6.dp)
+                                    .background(glass.hairline),
+                            )
+                        }
                     }
                     Box(
                         modifier = Modifier
@@ -198,28 +204,16 @@ fun ProfileScreen(
                     }
 
                     Spacer(Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(glass.glassFill)
-                            .padding(4.dp),
-                    ) {
-                        ProfileSegment(
-                            label = stringResource(R.string.profile_posts),
-                            icon = Icons.Outlined.GridView,
-                            selected = tab == 0,
-                            onClick = { tab = 0 },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ProfileSegment(
-                            label = stringResource(R.string.profile_saved),
-                            icon = Icons.Outlined.BookmarkBorder,
-                            selected = tab == 1,
-                            onClick = { tab = 1 },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    SumerSegmentedControl(
+                        options = listOf(
+                            stringResource(R.string.profile_posts),
+                            stringResource(R.string.profile_saved),
+                        ),
+                        icons = listOf(Icons.Outlined.GridView, Icons.Outlined.BookmarkBorder),
+                        selectedIndex = tab,
+                        onSelect = { tab = it },
+                        testTagPrefix = "profile_tab",
+                    )
                 }
             }
 
@@ -337,30 +331,6 @@ private fun StatColumn(label: String, count: Int, onClick: (() -> Unit)? = null)
 }
 
 @Composable
-private fun ProfileSegment(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val glass = SumerTheme.glass
-    Row(
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) glass.accent else Color.Transparent)
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = if (selected) Color.White else glass.textSecondary, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else glass.textSecondary)
-    }
-}
-
-@Composable
 fun NotificationsOverlay(
     notifications: List<AppNotification>,
     onMarkAllRead: () -> Unit,
@@ -450,27 +420,18 @@ fun SettingsScreen(
                 GlassCard {
                     Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf(
-                            ThemeMode.DARK to stringResource(R.string.settings_theme_dark),
-                            ThemeMode.LIGHT to stringResource(R.string.settings_theme_light),
-                            ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
-                        ).forEach { (mode, label) ->
-                            val active = preferences.themeMode == mode
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (active) glass.accent else glass.canvas.copy(alpha = 0.4f))
-                                    .clickable { onSetTheme(mode) }
-                                    .testTag("settings_theme_${mode.name.lowercase()}"),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) Color.White else glass.textSecondary, maxLines = 1)
-                            }
-                        }
-                    }
+                    val themeModes = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
+                    val themeLabels = listOf(
+                        stringResource(R.string.settings_theme_dark),
+                        stringResource(R.string.settings_theme_light),
+                        stringResource(R.string.settings_theme_system),
+                    )
+                    SumerSegmentedControl(
+                        options = themeLabels,
+                        selectedIndex = themeModes.indexOf(preferences.themeMode).coerceAtLeast(0),
+                        onSelect = { onSetTheme(themeModes[it]) },
+                        testTagPrefix = "settings_theme",
+                    )
                 }
             }
 
@@ -479,26 +440,17 @@ fun SettingsScreen(
                 GlassCard {
                     Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf(
-                            "en" to stringResource(R.string.settings_lang_en),
-                            "ar" to stringResource(R.string.settings_lang_ar),
-                        ).forEach { (code, label) ->
-                            val active = preferences.languageCode == code
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (active) glass.accent else glass.canvas.copy(alpha = 0.4f))
-                                    .clickable { onSetLanguage(code) }
-                                    .testTag("settings_lang_$code"),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) Color.White else glass.textSecondary)
-                            }
-                        }
-                    }
+                    val langCodes = listOf("en", "ar")
+                    val langLabels = listOf(
+                        stringResource(R.string.settings_lang_en),
+                        stringResource(R.string.settings_lang_ar),
+                    )
+                    SumerSegmentedControl(
+                        options = langLabels,
+                        selectedIndex = langCodes.indexOf(preferences.languageCode).coerceAtLeast(0),
+                        onSelect = { onSetLanguage(langCodes[it]) },
+                        testTagPrefix = "settings_lang",
+                    )
                 }
             }
 

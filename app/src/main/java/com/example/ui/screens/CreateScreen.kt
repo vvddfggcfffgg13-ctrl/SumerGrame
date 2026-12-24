@@ -55,6 +55,7 @@ import com.example.R
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
+import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
 
@@ -111,34 +112,13 @@ fun CreateScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = contentBottomPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(glass.glassFill)
-                    .padding(4.dp),
-            ) {
-                tabs.forEachIndexed { idx, label ->
-                    val active = tab == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) glass.accent else Color.Transparent)
-                            .clickable { tab = idx }
-                            .testTag("create_tab_$idx"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (active) Color.White else glass.textSecondary,
-                        )
-                    }
-                }
-            }
+            SumerSegmentedControl(
+                options = tabs,
+                selectedIndex = tab,
+                onSelect = { tab = it },
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+                testTagPrefix = "create_tab",
+            )
 
             Spacer(Modifier.height(16.dp))
 
@@ -213,9 +193,9 @@ fun CreateScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(if (tab == 1) 4f / 5f else 16f / 10f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(glass.canvas.copy(alpha = 0.65f))
-                            .border(1.dp, glass.glassBorder, RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(glass.canvas)
+                            .border(0.75.dp, glass.glassBorder, RoundedCornerShape(14.dp))
                             .clickable {
                                 mediaPicker.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)

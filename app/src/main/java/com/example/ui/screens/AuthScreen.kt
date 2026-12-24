@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,16 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
-import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.SumerGramLogoMark
 import com.example.ui.theme.SumerTheme
 import com.example.ui.viewmodel.AuthUiState
@@ -60,9 +59,9 @@ import com.example.ui.viewmodel.AuthUiState
 private enum class MinimalAuthMode { LOGIN, REGISTER }
 
 /**
- * Minimal iOS 26 Liquid Glass authentication experience.
- * Login shows strictly: logo, email, password, login button, and small Create Account link.
- * Registration shows strictly: display name, username, email, password, confirm password, button, and return link.
+ * Clean, minimal iOS-inspired authentication screens on a plain solid background.
+ * Login: SumerGram logo, app name, email, password, login button, create account link.
+ * Register: display name, username, email, password, confirm password, create account button, login link.
  */
 @Composable
 fun AuthScreen(
@@ -92,162 +91,171 @@ fun AuthScreen(
     val errDisplayName = stringResource(R.string.auth_error_display_name)
     val errUsername = stringResource(R.string.auth_error_username)
 
-    LiquidGlassBackdrop(contentAlpha = if (glass.isDark) 0.55f else 0.72f) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(glass.canvas),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            SumerGramLogoMark(size = if (mode == MinimalAuthMode.LOGIN) 84.dp else 64.dp)
+            if (mode == MinimalAuthMode.LOGIN) {
+                SumerGramLogoMark(size = 76.dp)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = glass.textPrimary,
+                )
+                Spacer(Modifier.height(32.dp))
+            } else {
+                Spacer(Modifier.height(8.dp))
+            }
 
-            Spacer(Modifier.height(28.dp))
-
-            GlassCard(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
-                shape = RoundedCornerShape(28.dp),
-                elevated = true,
-            ) {
-                AnimatedContent(
-                    targetState = mode,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "minimal_auth_mode",
-                ) { currentMode ->
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (currentMode == MinimalAuthMode.REGISTER) {
-                            GlassTextField(
-                                value = displayName,
-                                onValueChange = { displayName = it; displayNameError = null },
-                                label = stringResource(R.string.auth_display_name),
-                                leadingIcon = Icons.Outlined.Person,
-                                errorText = displayNameError,
-                                testTag = "auth_display_name_input",
-                            )
-                            GlassTextField(
-                                value = username,
-                                onValueChange = { username = it.replace(" ", ""); usernameError = null },
-                                label = stringResource(R.string.auth_username),
-                                leadingIcon = Icons.Outlined.AlternateEmail,
-                                errorText = usernameError,
-                                testTag = "auth_username_input",
-                            )
-                        }
-
+            AnimatedContent(
+                targetState = mode,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "minimal_auth_mode",
+                modifier = Modifier.fillMaxWidth().widthIn(max = 400.dp),
+            ) { currentMode ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (currentMode == MinimalAuthMode.REGISTER) {
                         GlassTextField(
-                            value = email,
-                            onValueChange = { email = it; emailError = null },
-                            label = stringResource(R.string.auth_email),
-                            leadingIcon = Icons.Outlined.Email,
-                            errorText = emailError,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            testTag = "auth_email_input",
+                            value = displayName,
+                            onValueChange = { displayName = it; displayNameError = null },
+                            label = stringResource(R.string.auth_display_name),
+                            leadingIcon = Icons.Outlined.Person,
+                            errorText = displayNameError,
+                            testTag = "auth_display_name_input",
                         )
-
                         GlassTextField(
-                            value = password,
-                            onValueChange = { password = it; passwordError = null },
-                            label = stringResource(R.string.auth_password),
-                            leadingIcon = Icons.Outlined.Lock,
-                            errorText = passwordError,
-                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            trailingIcon = {
-                                IconButton(onClick = { showPassword = !showPassword }) {
-                                    Icon(
-                                        imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                        contentDescription = "Toggle password",
-                                        tint = glass.textSecondary,
-                                    )
-                                }
-                            },
-                            testTag = "auth_password_input",
-                        )
-
-                        if (currentMode == MinimalAuthMode.REGISTER) {
-                            GlassTextField(
-                                value = confirmPassword,
-                                onValueChange = { confirmPassword = it; confirmError = null },
-                                label = stringResource(R.string.auth_confirm_password),
-                                leadingIcon = Icons.Outlined.Lock,
-                                errorText = confirmError,
-                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                testTag = "auth_confirm_password_input",
-                            )
-                        }
-
-                        if (!state.error.isNullOrBlank()) {
-                            Text(
-                                text = state.error,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = glass.destructive,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        } else if (!state.infoMessage.isNullOrBlank()) {
-                            Text(
-                                text = state.infoMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = glass.online,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-
-                        Spacer(Modifier.height(2.dp))
-
-                        GlassPrimaryButton(
-                            text = if (currentMode == MinimalAuthMode.LOGIN) {
-                                stringResource(R.string.auth_login_button)
-                            } else {
-                                stringResource(R.string.auth_create_account_link)
-                            },
-                            loading = state.isLoading,
-                            onClick = {
-                                val cleanEmail = email.trim().lowercase()
-                                if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-                                    emailError = errInvalidEmail
-                                    return@GlassPrimaryButton
-                                }
-                                if (currentMode == MinimalAuthMode.LOGIN) {
-                                    if (password.length < 6) {
-                                        passwordError = errShortPassword
-                                        return@GlassPrimaryButton
-                                    }
-                                    onSignIn(cleanEmail, password)
-                                } else {
-                                    if (displayName.trim().isEmpty()) {
-                                        displayNameError = errDisplayName
-                                        return@GlassPrimaryButton
-                                    }
-                                    val cleanUser = username.trim().lowercase()
-                                    if (!Regex("^[a-z0-9_]{3,24}$").matches(cleanUser)) {
-                                        usernameError = errUsername
-                                        return@GlassPrimaryButton
-                                    }
-                                    if (password.length < 6) {
-                                        passwordError = errShortPassword
-                                        return@GlassPrimaryButton
-                                    }
-                                    if (confirmPassword != password) {
-                                        confirmError = errPasswordMismatch
-                                        return@GlassPrimaryButton
-                                    }
-                                    onSignUp(cleanEmail, password, cleanUser, displayName.trim())
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            testTag = "auth_submit_button",
+                            value = username,
+                            onValueChange = { username = it.replace(" ", ""); usernameError = null },
+                            label = stringResource(R.string.auth_username),
+                            leadingIcon = Icons.Outlined.AlternateEmail,
+                            errorText = usernameError,
+                            testTag = "auth_username_input",
                         )
                     }
+
+                    GlassTextField(
+                        value = email,
+                        onValueChange = { email = it; emailError = null },
+                        label = stringResource(R.string.auth_email),
+                        leadingIcon = Icons.Outlined.Email,
+                        errorText = emailError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        testTag = "auth_email_input",
+                    )
+
+                    GlassTextField(
+                        value = password,
+                        onValueChange = { password = it; passwordError = null },
+                        label = stringResource(R.string.auth_password),
+                        leadingIcon = Icons.Outlined.Lock,
+                        errorText = passwordError,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = "Toggle password",
+                                    tint = glass.textSecondary,
+                                )
+                            }
+                        },
+                        testTag = "auth_password_input",
+                    )
+
+                    if (currentMode == MinimalAuthMode.REGISTER) {
+                        GlassTextField(
+                            value = confirmPassword,
+                            onValueChange = { confirmPassword = it; confirmError = null },
+                            label = stringResource(R.string.auth_confirm_password),
+                            leadingIcon = Icons.Outlined.Lock,
+                            errorText = confirmError,
+                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            testTag = "auth_confirm_password_input",
+                        )
+                    }
+
+                    if (!state.error.isNullOrBlank()) {
+                        Text(
+                            text = state.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = glass.destructive,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        )
+                    } else if (!state.infoMessage.isNullOrBlank()) {
+                        Text(
+                            text = state.infoMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = glass.online,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        )
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    GlassPrimaryButton(
+                        text = if (currentMode == MinimalAuthMode.LOGIN) {
+                            stringResource(R.string.auth_login_button)
+                        } else {
+                            stringResource(R.string.auth_create_account_link)
+                        },
+                        loading = state.isLoading,
+                        onClick = {
+                            val cleanEmail = email.trim().lowercase()
+                            if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+                                emailError = errInvalidEmail
+                                return@GlassPrimaryButton
+                            }
+                            if (currentMode == MinimalAuthMode.LOGIN) {
+                                if (password.length < 6) {
+                                    passwordError = errShortPassword
+                                    return@GlassPrimaryButton
+                                }
+                                onSignIn(cleanEmail, password)
+                            } else {
+                                if (displayName.trim().isEmpty()) {
+                                    displayNameError = errDisplayName
+                                    return@GlassPrimaryButton
+                                }
+                                val cleanUser = username.trim().lowercase()
+                                if (!Regex("^[a-z0-9_]{3,24}$").matches(cleanUser)) {
+                                    usernameError = errUsername
+                                    return@GlassPrimaryButton
+                                }
+                                if (password.length < 6) {
+                                    passwordError = errShortPassword
+                                    return@GlassPrimaryButton
+                                }
+                                if (confirmPassword != password) {
+                                    confirmError = errPasswordMismatch
+                                    return@GlassPrimaryButton
+                                }
+                                onSignUp(cleanEmail, password, cleanUser, displayName.trim())
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "auth_submit_button",
+                    )
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
             Box(
                 modifier = Modifier

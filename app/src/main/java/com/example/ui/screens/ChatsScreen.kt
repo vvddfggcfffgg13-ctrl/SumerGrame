@@ -97,6 +97,7 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
 import java.util.Locale
@@ -132,29 +133,13 @@ fun ChatsInboxScreen(
             },
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(glass.glassFill)
-                .padding(4.dp),
-        ) {
-            tabs.forEachIndexed { idx, label ->
-                val active = tab == idx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) glass.accent else Color.Transparent)
-                        .clickable { tab = idx }
-                        .testTag("chats_tab_$idx"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) Color.White else glass.textSecondary)
-                }
-            }
+        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            SumerSegmentedControl(
+                options = tabs,
+                selectedIndex = tab,
+                onSelect = { tab = it },
+                testTagPrefix = "chats_tab",
+            )
         }
 
         PullToRefreshBox(isRefreshing = loading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
@@ -353,8 +338,8 @@ fun DirectChatScreen(
                             modifier = Modifier
                                 .widthIn(max = 280.dp)
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(if (isMine) glass.accent else glass.glassElevated)
-                                .border(0.6.dp, if (isMine) Color.Transparent else glass.glassBorder, RoundedCornerShape(18.dp))
+                                .background(if (isMine) glass.accent else glass.surfaceMuted)
+                                .border(0.5.dp, if (isMine) Color.Transparent else glass.hairline, RoundedCornerShape(18.dp))
                                 .combinedClickable(
                                     onClick = {},
                                     onLongClick = { menuOpen = true },

@@ -59,6 +59,7 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
 
@@ -98,34 +99,12 @@ fun ExploreScreen(
                 testTag = "explore_search_input",
             )
             Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(glass.glassFill)
-                    .padding(4.dp),
-            ) {
-                tabs.forEachIndexed { idx, label ->
-                    val active = selectedTab == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) glass.accent else Color.Transparent)
-                            .clickable { selectedTab = idx }
-                            .testTag("explore_tab_$idx"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (active) Color.White else glass.textSecondary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            SumerSegmentedControl(
+                options = tabs,
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+                testTagPrefix = "explore_tab",
+            )
         }
 
         if (loading) {
@@ -218,7 +197,7 @@ fun ExploreScreen(
                                             GlassPrimaryButton(
                                                 text = if (person.isFollowing) stringResource(R.string.action_following) else stringResource(R.string.action_follow),
                                                 onClick = { onToggleFollow(person) },
-                                                containerColor = if (person.isFollowing) glass.glassElevated else glass.accent,
+                                                containerColor = if (person.isFollowing) glass.surfaceMuted else glass.accent,
                                                 contentColor = if (person.isFollowing) glass.textPrimary else Color.White,
                                             )
                                         }

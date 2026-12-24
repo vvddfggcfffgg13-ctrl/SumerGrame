@@ -61,6 +61,19 @@ object SupabaseConfig {
         "notifications",
     )
 
+    val EXTENDED_TABLES = listOf(
+        "user_settings",
+        "blocks",
+        "story_reactions",
+        "message_reactions",
+        "call_logs",
+        "device_tokens",
+        "reports",
+        "verification_requests",
+        "app_config",
+        "admin_audit_logs",
+    )
+
     val REQUIRED_BUCKETS = listOf(
         "avatars",
         "post-media",

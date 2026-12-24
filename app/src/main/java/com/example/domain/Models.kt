@@ -5,12 +5,109 @@ sealed class AppResult<out T> {
     data class Error(val message: String, val code: Int? = null) : AppResult<Nothing>()
 }
 
+enum class UserRole(val wireValue: String) {
+    USER("user"),
+    MODERATOR("moderator"),
+    DEVELOPER("developer");
+
+    companion object {
+        fun fromWire(value: String?): UserRole = when (value?.lowercase()?.trim()) {
+            "developer" -> DEVELOPER
+            "moderator" -> MODERATOR
+            else -> USER
+        }
+    }
+}
+
+enum class StoryPrivacy(val wireValue: String) {
+    PUBLIC("public"),
+    FOLLOWERS("followers"),
+    SELECTED("selected"),
+    HIDDEN("hidden");
+
+    companion object {
+        fun fromWire(value: String?): StoryPrivacy = when (value?.lowercase()?.trim()) {
+            "followers" -> FOLLOWERS
+            "selected" -> SELECTED
+            "hidden" -> HIDDEN
+            else -> PUBLIC
+        }
+    }
+}
+
+enum class PrivacyScope(val wireValue: String) {
+    EVERYONE("everyone"),
+    FOLLOWERS("followers"),
+    NOBODY("nobody");
+
+    companion object {
+        fun fromWire(value: String?): PrivacyScope = when (value?.lowercase()?.trim()) {
+            "followers" -> FOLLOWERS
+            "nobody" -> NOBODY
+            else -> EVERYONE
+        }
+    }
+}
+
+enum class MediaQuality(val wireValue: String, val maxWidthPx: Int, val jpegQuality: Int) {
+    STANDARD("standard", 1080, 78),
+    HIGH("high", 1440, 88),
+    DATA_SAVER("data_saver", 720, 62);
+
+    companion object {
+        fun fromWire(value: String?): MediaQuality = when (value?.lowercase()?.trim()) {
+            "high" -> HIGH
+            "data_saver" -> DATA_SAVER
+            else -> STANDARD
+        }
+    }
+}
+
+enum class CallType(val wireValue: String) {
+    VOICE("voice"),
+    VIDEO("video");
+
+    companion object {
+        fun fromWire(value: String?): CallType = when (value?.lowercase()?.trim()) {
+            "video" -> VIDEO
+            else -> VOICE
+        }
+    }
+}
+
+enum class VerificationStatus(val wireValue: String) {
+    NONE("none"),
+    PENDING("pending"),
+    APPROVED("approved"),
+    REJECTED("rejected"),
+    REVOKED("revoked");
+
+    companion object {
+        fun fromWire(value: String?): VerificationStatus = when (value?.lowercase()?.trim()) {
+            "pending" -> PENDING
+            "approved" -> APPROVED
+            "rejected" -> REJECTED
+            "revoked" -> REVOKED
+            else -> NONE
+        }
+    }
+}
+
 data class AuthSession(
     val accessToken: String,
     val refreshToken: String,
     val expiresAtEpochSec: Long,
     val userId: String,
     val email: String,
+)
+
+data class SavedAccountMeta(
+    val userId: String,
+    val email: String,
+    val username: String = "",
+    val displayName: String = "",
+    val avatarUrl: String? = null,
+    val lastActiveAt: Long = 0L,
 )
 
 data class Profile(
@@ -27,7 +124,16 @@ data class Profile(
     val postsCount: Int = 0,
     val isFollowing: Boolean = false,
     val isBlocked: Boolean = false,
-)
+    val role: UserRole = UserRole.USER,
+    val isVerified: Boolean = false,
+    val verifiedAt: String? = null,
+    val isSuspended: Boolean = false,
+    val suspendReason: String? = null,
+    val lastSeenAt: String? = null,
+) {
+    val isDeveloper: Boolean
+        get() = role == UserRole.DEVELOPER
+}
 
 enum class MediaType { TEXT, IMAGE, VIDEO, AUDIO, DOCUMENT }
 
@@ -37,13 +143,24 @@ data class Post(
     val author: Profile? = null,
     val content: String = "",
     val mediaUrl: String? = null,
+    val mediaUrls: List<String> = emptyList(),
     val mediaType: MediaType = MediaType.TEXT,
+    val aspectRatio: Float = 0f,
     val likesCount: Int = 0,
     val commentsCount: Int = 0,
     val isLiked: Boolean = false,
     val isSaved: Boolean = false,
+    val isPinned: Boolean = false,
+    val visibility: String = "public",
     val createdAt: String = "",
-)
+) {
+    val allMediaUrls: List<String>
+        get() = when {
+            mediaUrls.isNotEmpty() -> mediaUrls
+            !mediaUrl.isNullOrBlank() -> listOf(mediaUrl)
+            else -> emptyList()
+        }
+}
 
 data class Comment(
     val id: String,
@@ -65,6 +182,29 @@ data class Story(
     val expiresAt: String = "",
     val viewsCount: Int = 0,
     val isViewed: Boolean = false,
+    val privacy: StoryPrivacy = StoryPrivacy.PUBLIC,
+    val allowedUserIds: List<String> = emptyList(),
+    val hiddenUserIds: List<String> = emptyList(),
+    val overlayJson: String? = null,
+    val durationSec: Int = 5,
+)
+
+data class StoryViewer(
+    val viewerId: String,
+    val username: String,
+    val displayName: String,
+    val avatarUrl: String? = null,
+    val isVerified: Boolean = false,
+    val viewedAt: String = "",
+    val reaction: String? = null,
+)
+
+data class StoryReaction(
+    val id: String,
+    val storyId: String,
+    val userId: String,
+    val emoji: String,
+    val createdAt: String = "",
 )
 
 data class Conversation(
@@ -74,6 +214,15 @@ data class Conversation(
     val lastMessage: String = "",
     val lastMessageAt: String = "",
     val unreadCount: Int = 0,
+    val isPinned: Boolean = false,
+    val isArchived: Boolean = false,
+    val isMuted: Boolean = false,
+)
+
+data class MessageReaction(
+    val messageId: String,
+    val userId: String,
+    val emoji: String,
 )
 
 data class ChatMessage(
@@ -84,11 +233,15 @@ data class ChatMessage(
     val mediaUrl: String? = null,
     val mediaType: MediaType = MediaType.TEXT,
     val replyToId: String? = null,
+    val forwardedFromId: String? = null,
     val isEdited: Boolean = false,
     val isDeleted: Boolean = false,
+    val isPinned: Boolean = false,
     val isRead: Boolean = false,
     val durationSec: Int = 0,
     val createdAt: String = "",
+    val reactions: Map<String, Int> = emptyMap(),
+    val myReactions: Set<String> = emptySet(),
 )
 
 enum class ChannelRole { OWNER, ADMIN, MODERATOR, MEMBER }
@@ -126,7 +279,7 @@ data class ChannelMessage(
     val createdAt: String = "",
 )
 
-enum class NotificationKind { LIKE, COMMENT, FOLLOW, MESSAGE, CHANNEL, CALL }
+enum class NotificationKind { LIKE, COMMENT, FOLLOW, MESSAGE, CHANNEL, CALL, VERIFICATION, SYSTEM }
 
 data class AppNotification(
     val id: String,
@@ -151,11 +304,99 @@ data class VoiceCallSession(
     val peerName: String = "",
     val peerAvatarUrl: String? = null,
     val isIncoming: Boolean = false,
+    val callType: CallType = CallType.VOICE,
     val phase: CallPhase = CallPhase.IDLE,
     val isMuted: Boolean = false,
     val isSpeakerOn: Boolean = false,
+    val isCameraEnabled: Boolean = false,
+    val isFrontCamera: Boolean = true,
     val durationSeconds: Int = 0,
     val statusMessage: String? = null,
+) {
+    val isVideoCall: Boolean
+        get() = callType == CallType.VIDEO
+}
+
+data class CallLogEntry(
+    val id: String,
+    val callerId: String,
+    val calleeId: String,
+    val peer: Profile? = null,
+    val callType: CallType = CallType.VOICE,
+    val status: String = "ended",
+    val durationSec: Int = 0,
+    val startedAt: String = "",
+)
+
+data class UserSettings(
+    val allowMessagesFrom: PrivacyScope = PrivacyScope.EVERYONE,
+    val defaultStoryPrivacy: StoryPrivacy = StoryPrivacy.PUBLIC,
+    val allowCommentsFrom: PrivacyScope = PrivacyScope.EVERYONE,
+    val allowMentionsFrom: PrivacyScope = PrivacyScope.EVERYONE,
+    val showLastSeen: Boolean = true,
+    val showOnlineStatus: Boolean = true,
+    val readReceiptsEnabled: Boolean = true,
+    val notifyMessages: Boolean = true,
+    val notifyCalls: Boolean = true,
+    val notifySocial: Boolean = true,
+    val notifySystem: Boolean = true,
+    val hiddenWords: List<String> = emptyList(),
+)
+
+data class VerificationRequest(
+    val id: String,
+    val userId: String,
+    val profile: Profile? = null,
+    val category: String = "creator",
+    val reason: String = "",
+    val referenceUrl: String? = null,
+    val status: VerificationStatus = VerificationStatus.PENDING,
+    val adminNote: String? = null,
+    val createdAt: String = "",
+    val reviewedAt: String? = null,
+)
+
+data class ReportItem(
+    val id: String,
+    val reporterId: String,
+    val targetType: String,
+    val targetId: String,
+    val reason: String,
+    val details: String = "",
+    val status: String = "pending",
+    val resolutionNote: String? = null,
+    val createdAt: String = "",
+)
+
+data class AppConfig(
+    val maintenanceMode: Boolean = false,
+    val maintenanceMessage: String = "",
+    val minAndroidVersion: String = "1.0",
+    val announcementBanner: String = "",
+    val storiesEnabled: Boolean = true,
+    val callsEnabled: Boolean = true,
+    val registrationsEnabled: Boolean = true,
+)
+
+data class AdminStats(
+    val totalUsers: Int = 0,
+    val totalPosts: Int = 0,
+    val totalStories: Int = 0,
+    val totalMessages: Int = 0,
+    val verifiedUsers: Int = 0,
+    val suspendedUsers: Int = 0,
+    val pendingReports: Int = 0,
+    val pendingVerifications: Int = 0,
+)
+
+data class AuditLogEntry(
+    val id: String,
+    val adminId: String,
+    val action: String,
+    val targetType: String? = null,
+    val targetId: String? = null,
+    val details: String = "",
+    val createdAt: String = "",
 )
 
 enum class DiagnosticStatus { PASS, WARN, FAIL }

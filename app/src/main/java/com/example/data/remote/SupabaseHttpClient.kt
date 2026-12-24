@@ -30,7 +30,7 @@ class SupabaseHttpClient(
     val okHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
@@ -46,6 +46,10 @@ class SupabaseHttpClient(
         if (session == null) sessionStore.clearSession() else sessionStore.saveSession(session)
     }
 
+    fun setActiveSessionInMemory(session: AuthSession?) {
+        currentSession = session
+    }
+
     private fun requireConfigured(): String? {
         if (!SupabaseConfig.isConfigured) {
             return "Supabase key missing. Add SUPABASE_ANON_KEY and rebuild."
@@ -53,11 +57,6 @@ class SupabaseHttpClient(
         return null
     }
 
-    /**
-     * Attaches Authorization header safely for BOTH legacy JWT anon keys (eyJ...)
-     * and newer Supabase publishable keys (sb_publishable_...).
-     * Never sends a non-JWT publishable key as a Bearer token.
-     */
     private fun Request.Builder.applySupabaseAuth(userJwt: String?): Request.Builder {
         addHeader("apikey", SupabaseConfig.anonKey)
         if (!userJwt.isNullOrBlank()) {
@@ -124,6 +123,26 @@ class SupabaseHttpClient(
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
             executeJsonObject(request)
+        }
+
+    suspend fun authPut(path: String, payload: JSONObject): AppResult<JSONObject> =
+        withContext(Dispatchers.IO) {
+            requireConfigured()?.let { return@withContext AppResult.Error(it, 0) }
+            val jwt = ensureFreshToken() ?: return@withContext AppResult.Error("Please sign in first.", 401)
+            val request = Request.Builder()
+                .url("${SupabaseConfig.supabaseUrl}/auth/v1/$path")
+                .addHeader("apikey", SupabaseConfig.anonKey)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Authorization", "Bearer $jwt")
+                .put(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            val first = executeJsonObject(request)
+            if (first is AppResult.Error && first.code == 401) {
+                val refreshed = ensureFreshToken(forceRefresh = true) ?: return@withContext first
+                executeJsonObject(request.newBuilder().header("Authorization", "Bearer $refreshed").build())
+            } else {
+                first
+            }
         }
 
     suspend fun authGet(path: String, useBearer: Boolean = false): AppResult<JSONObject> =
@@ -250,6 +269,70 @@ class SupabaseHttpClient(
         }
     }
 
+    suspend fun restRpcRaw(
+        functionName: String,
+        params: JSONObject = JSONObject(),
+        allowAnon: Boolean = false,
+    ): AppResult<String> = withContext(Dispatchers.IO) {
+        requireConfigured()?.let { return@withContext AppResult.Error(it, 0) }
+        val token = ensureFreshToken()
+        if (!allowAnon && token.isNullOrBlank()) {
+            return@withContext AppResult.Error("Please sign in first.", 401)
+        }
+        val request = Request.Builder()
+            .url("${SupabaseConfig.supabaseUrl}/rest/v1/rpc/$functionName")
+            .applySupabaseAuth(token)
+            .addHeader("Content-Type", "application/json")
+            .post(params.toString().toRequestBody(jsonMediaType))
+            .build()
+        val exec: (Request) -> AppResult<String> = { req ->
+            runCatching {
+                okHttp.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful) AppResult.Success(raw)
+                    else AppResult.Error(extractErrorMessage(raw, resp.code), resp.code)
+                }
+            }.getOrElse { AppResult.Error(friendlyNetworkError(it)) }
+        }
+        val first = exec(request)
+        if (first is AppResult.Error && first.code == 401 && currentSession != null) {
+            val refreshed = ensureFreshToken(forceRefresh = true) ?: return@withContext first
+            exec(request.newBuilder().header("Authorization", "Bearer $refreshed").build())
+        } else {
+            first
+        }
+    }
+
+    suspend fun restRpcObject(
+        functionName: String,
+        params: JSONObject = JSONObject(),
+        allowAnon: Boolean = false,
+    ): AppResult<JSONObject> = when (val raw = restRpcRaw(functionName, params, allowAnon)) {
+        is AppResult.Error -> raw
+        is AppResult.Success -> runCatching {
+            val trimmed = raw.data.trim()
+            if (trimmed.isBlank() || trimmed == "null") AppResult.Success(JSONObject())
+            else AppResult.Success(JSONObject(trimmed))
+        }.getOrElse { AppResult.Error("Invalid RPC JSON response.") }
+    }
+
+    suspend fun restRpcArray(
+        functionName: String,
+        params: JSONObject = JSONObject(),
+        allowAnon: Boolean = false,
+    ): AppResult<JSONArray> = when (val raw = restRpcRaw(functionName, params, allowAnon)) {
+        is AppResult.Error -> raw
+        is AppResult.Success -> runCatching {
+            val trimmed = raw.data.trim()
+            when {
+                trimmed.isBlank() || trimmed == "null" -> AppResult.Success(JSONArray())
+                trimmed.startsWith("[") -> AppResult.Success(JSONArray(trimmed))
+                trimmed.startsWith("{") -> AppResult.Success(JSONArray().put(JSONObject(trimmed)))
+                else -> AppResult.Success(JSONArray())
+            }
+        }.getOrElse { AppResult.Error("Invalid RPC JSON array response.") }
+    }
+
     suspend fun invokeFunction(
         name: String,
         payload: JSONObject,
@@ -293,11 +376,12 @@ class SupabaseHttpClient(
         objectPath: String,
         uri: Uri,
         mimeType: String,
-        maxBytes: Long = 35L * 1024L * 1024L,
+        maxBytes: Long = 50L * 1024L * 1024L,
         onProgress: (Int) -> Unit = {},
     ): AppResult<String> = withContext(Dispatchers.IO) {
         requireConfigured()?.let { return@withContext AppResult.Error(it, 0) }
         val token = ensureFreshToken() ?: return@withContext AppResult.Error("Please sign in first.", 401)
+        onProgress(5)
         val bytes = runCatching {
             val stream = context.contentResolver.openInputStream(uri)
                 ?: return@withContext AppResult.Error("Unable to open selected file.")
@@ -317,6 +401,7 @@ class SupabaseHttpClient(
                 out.toByteArray()
             }
         }.getOrElse { return@withContext AppResult.Error(it.message ?: "Failed to read file.") }
+        onProgress(20)
         uploadBytes(bucket, objectPath, bytes, mimeType, token, onProgress)
     }
 
@@ -331,7 +416,7 @@ class SupabaseHttpClient(
         requireConfigured()?.let { return@withContext AppResult.Error(it, 0) }
         val token = tokenOverride ?: ensureFreshToken() ?: return@withContext AppResult.Error("Please sign in first.", 401)
         val safePath = objectPath.trimStart('/').replace("..", "")
-        onProgress(25)
+        onProgress(40)
         val request = Request.Builder()
             .url("${SupabaseConfig.supabaseUrl}/storage/v1/object/$bucket/$safePath")
             .applySupabaseAuth(token)
@@ -472,9 +557,6 @@ class SupabaseHttpClient(
     }
 }
 
-/**
- * Schema-adaptive JSON helpers to accommodate minor column-name variations in existing tables.
- */
 fun JSONObject.optAnyString(vararg keys: String): String {
     for (key in keys) {
         if (has(key) && !isNull(key)) {
@@ -504,4 +586,15 @@ fun JSONObject.optAnyBool(vararg keys: String, default: Boolean = false): Boolea
         }
     }
     return default
+}
+
+fun JSONObject.optStringList(key: String): List<String> {
+    if (!has(key) || isNull(key)) return emptyList()
+    val arr = optJSONArray(key) ?: return emptyList()
+    return buildList {
+        for (i in 0 until arr.length()) {
+            val v = arr.optString(i)
+            if (v.isNotBlank() && v != "null") add(v)
+        }
+    }
 }

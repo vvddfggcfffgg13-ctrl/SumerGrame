@@ -113,6 +113,8 @@ fun glassSpecularRim(glass: SumerGlassTokens = SumerTheme.glass, subtle: Boolean
  */
 @Composable
 fun Modifier.iosPressScale(pressed: Boolean, pressedScale: Float = 0.975f): Modifier {
+    val reduceMotion = SumerTheme.reduceMotion
+    if (reduceMotion) return this
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(
@@ -257,11 +259,15 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glass = SumerTheme.glass
+    val reduceTransparency = SumerTheme.reduceTransparency
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val surfaceBrush = remember(glass, elevated) {
-        if (glass.isDark) {
+    val surfaceBrush = remember(glass, elevated, reduceTransparency) {
+        if (reduceTransparency) {
+            val solid = (if (elevated) glass.glassElevated else glass.canvas).copy(alpha = 1f)
+            Brush.verticalGradient(listOf(solid, solid))
+        } else if (glass.isDark) {
             val top = if (elevated) Color(0xCC242428) else Color(0xB818181C)
             val bottom = if (elevated) Color(0xB81A1A1E) else Color(0xA6121215)
             Brush.verticalGradient(listOf(top, bottom))
@@ -609,8 +615,12 @@ fun GlassBottomNavBar(
     modifier: Modifier = Modifier,
 ) {
     val glass = SumerTheme.glass
-    val capsuleFill = remember(glass) {
-        if (glass.isDark) {
+    val reduceTransparency = SumerTheme.reduceTransparency
+    val capsuleFill = remember(glass, reduceTransparency) {
+        if (reduceTransparency) {
+            val solid = if (glass.isDark) Color(0xFF1B1B20) else Color(0xFFF6F7FB)
+            Brush.verticalGradient(listOf(solid, solid))
+        } else if (glass.isDark) {
             Brush.verticalGradient(listOf(Color(0xD9202026), Color(0xCC16161B)))
         } else {
             Brush.verticalGradient(listOf(Color(0xEBFDFDFF), Color(0xDDF2F4F9)))
@@ -750,7 +760,12 @@ fun SumerTopHeader(
     actions: (@Composable () -> Unit)? = null,
 ) {
     val glass = SumerTheme.glass
-    val headerBg = if (glass.isDark) Color(0xDB121216) else Color(0xE8FFFFFF)
+    val reduceTransparency = SumerTheme.reduceTransparency
+    val headerBg = when {
+        reduceTransparency -> glass.canvas.copy(alpha = 1f)
+        glass.isDark -> Color(0xDB121216)
+        else -> Color(0xE8FFFFFF)
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()

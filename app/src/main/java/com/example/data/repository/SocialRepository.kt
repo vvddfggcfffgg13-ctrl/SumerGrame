@@ -3,14 +3,19 @@ package com.example.data.repository
 import android.net.Uri
 import com.example.data.remote.SupabaseConfig
 import com.example.data.remote.SupabaseHttpClient
+import com.example.data.remote.optAnyBool
 import com.example.data.remote.optAnyInt
 import com.example.data.remote.optAnyString
 import com.example.data.remote.optNullableString
+import com.example.data.remote.optStringList
 import com.example.domain.AppResult
 import com.example.domain.Comment
 import com.example.domain.MediaType
 import com.example.domain.Post
 import com.example.domain.Story
+import com.example.domain.StoryPrivacy
+import com.example.domain.StoryViewer
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -57,6 +62,10 @@ class SocialRepository(
                         isLiked = post.id in likedIds,
                         isSaved = post.id in savedIds,
                     )
+                }.let { list ->
+                    if (!authorFilterId.isNullOrBlank()) {
+                        list.sortedWith(compareByDescending<Post> { it.isPinned }.thenByDescending { it.createdAt })
+                    } else list
                 }
                 AppResult.Success(enriched)
             }
@@ -107,31 +116,84 @@ class SocialRepository(
         mediaUri: Uri?,
         isVideo: Boolean,
         onProgress: (Int) -> Unit = {},
+    ): AppResult<Post> = createPostMulti(
+        caption = caption,
+        mediaItems = if (mediaUri != null) listOf(mediaUri to isVideo) else emptyList(),
+        aspectRatio = 0f,
+        onProgress = onProgress,
+    )
+
+    suspend fun createPostMulti(
+        caption: String,
+        mediaItems: List<Pair<Uri, Boolean>>,
+        aspectRatio: Float = 0f,
+        onProgress: (Int) -> Unit = {},
     ): AppResult<Post> {
         val uid = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
-        var mediaUrl: String? = null
-        var mediaType = "text"
+        val uploadedUrls = mutableListOf<String>()
+        var hasVideo = false
 
-        if (mediaUri != null) {
+        mediaItems.forEachIndexed { idx, (uri, isVideo) ->
+            if (isVideo) hasVideo = true
             val ext = if (isVideo) "mp4" else "jpg"
             val mime = if (isVideo) "video/mp4" else "image/jpeg"
             val path = "$uid/${UUID.randomUUID()}.$ext"
-            when (val upload = http.uploadUri("post-media", path, mediaUri, mime, onProgress = onProgress)) {
-                is AppResult.Error -> return upload
-                is AppResult.Success -> {
-                    mediaUrl = upload.data
-                    mediaType = if (isVideo) "video" else "image"
+            val itemBase = (idx * 100) / mediaItems.size.coerceAtLeast(1)
+            val itemSpan = 100 / mediaItems.size.coerceAtLeast(1)
+            when (
+                val upload = http.uploadUri("post-media", path, uri, mime) { pct ->
+                    onProgress((itemBase + (pct * itemSpan) / 100).coerceIn(0, 99))
                 }
+            ) {
+                is AppResult.Error -> return upload
+                is AppResult.Success -> uploadedUrls.add(upload.data)
             }
         }
+        onProgress(95)
 
+        val mediaType = when {
+            uploadedUrls.isEmpty() -> "text"
+            hasVideo -> "video"
+            else -> "image"
+        }
         val body = JSONObject()
             .put("user_id", uid)
             .put("content", caption.trim())
             .put("media_type", mediaType)
-        mediaUrl?.let { body.put("media_url", it) }
+        if (uploadedUrls.isNotEmpty()) {
+            body.put("media_url", uploadedUrls.first())
+            val arr = JSONArray()
+            uploadedUrls.forEach { arr.put(it) }
+            body.put("media_urls", arr)
+        }
+        if (aspectRatio > 0f) body.put("aspect_ratio", aspectRatio.toDouble())
+        val hashtags = extractHashtags(caption)
+        if (hashtags.isNotEmpty()) {
+            val hArr = JSONArray()
+            hashtags.forEach { hArr.put(it) }
+            body.put("hashtags", hArr)
+        }
 
-        return when (val res = http.restPost("posts", body)) {
+        val res = http.restPost("posts", body)
+        if (res is AppResult.Error && (res.code == 400 || res.message.contains("column", ignoreCase = true))) {
+            // Backward-compatible fallback if 004_unified_schema columns aren't migrated yet
+            val legacy = JSONObject()
+                .put("user_id", uid)
+                .put("content", caption.trim())
+                .put("media_type", mediaType)
+            uploadedUrls.firstOrNull()?.let { legacy.put("media_url", it) }
+            val fallbackRes = http.restPost("posts", legacy)
+            onProgress(100)
+            return when (fallbackRes) {
+                is AppResult.Error -> fallbackRes
+                is AppResult.Success -> {
+                    if (fallbackRes.data.length() > 0) AppResult.Success(parsePost(fallbackRes.data.getJSONObject(0)).copy(mediaUrls = uploadedUrls))
+                    else AppResult.Error("Post created but no record returned.")
+                }
+            }
+        }
+        onProgress(100)
+        return when (res) {
             is AppResult.Error -> res
             is AppResult.Success -> {
                 if (res.data.length() > 0) AppResult.Success(parsePost(res.data.getJSONObject(0)))
@@ -150,6 +212,12 @@ class SocialRepository(
             }
         }
     }
+
+    suspend fun togglePinPost(postId: String, pinned: Boolean): AppResult<Unit> =
+        when (val r = http.restPatch("posts", "id=eq.${SupabaseConfig.encodeQuery(postId)}", JSONObject().put("is_pinned", pinned))) {
+            is AppResult.Error -> r
+            is AppResult.Success -> AppResult.Success(Unit)
+        }
 
     suspend fun deletePost(postId: String): AppResult<Unit> =
         http.restDelete("posts", "id=eq.${SupabaseConfig.encodeQuery(postId)}")
@@ -240,6 +308,11 @@ class SocialRepository(
         }
     }
 
+    suspend fun deleteComment(commentId: String): AppResult<Unit> =
+        http.restDelete("comments", "id=eq.${SupabaseConfig.encodeQuery(commentId)}")
+
+    // ── Stories ───────────────────────────────────────────────────────────────
+
     suspend fun fetchActiveStories(): AppResult<List<Story>> {
         val nowIso = isoNow()
         val q = "select=*&expires_at=gt.${SupabaseConfig.encodeQuery(nowIso)}&order=created_at.desc&limit=50"
@@ -271,6 +344,11 @@ class SocialRepository(
                             createdAt = createdAt,
                             expiresAt = expiresAt,
                             viewsCount = obj.optAnyInt("views_count"),
+                            privacy = StoryPrivacy.fromWire(obj.optNullableString("privacy")),
+                            allowedUserIds = obj.optStringList("allowed_user_ids"),
+                            hiddenUserIds = obj.optStringList("hidden_user_ids"),
+                            overlayJson = obj.optNullableString("overlay_json"),
+                            durationSec = obj.optAnyInt("duration_sec", default = 5).coerceIn(3, 60),
                         )
                     )
                 }
@@ -299,6 +377,11 @@ class SocialRepository(
         mediaUri: Uri,
         isVideo: Boolean,
         caption: String,
+        privacy: StoryPrivacy = StoryPrivacy.PUBLIC,
+        allowedUserIds: List<String> = emptyList(),
+        hiddenUserIds: List<String> = emptyList(),
+        overlayJson: String? = null,
+        durationSec: Int = 5,
         onProgress: (Int) -> Unit = {},
     ): AppResult<Story> {
         val uid = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
@@ -316,10 +399,32 @@ class SocialRepository(
             .put("media_type", if (isVideo) "video" else "image")
             .put("caption", caption.trim())
             .put("expires_at", expiresIso)
-        return when (val res = http.restPost("stories", body)) {
-            is AppResult.Error -> res
+            .put("privacy", privacy.wireValue)
+            .put("duration_sec", durationSec.coerceIn(3, 60))
+        if (allowedUserIds.isNotEmpty()) {
+            body.put("allowed_user_ids", JSONArray().apply { allowedUserIds.forEach(::put) })
+        }
+        if (hiddenUserIds.isNotEmpty()) {
+            body.put("hidden_user_ids", JSONArray().apply { hiddenUserIds.forEach(::put) })
+        }
+        if (!overlayJson.isNullOrBlank()) body.put("overlay_json", overlayJson)
+
+        val res = http.restPost("stories", body)
+        val finalRes = if (res is AppResult.Error && (res.code == 400 || res.message.contains("column", ignoreCase = true))) {
+            // Backward compatible fallback
+            val legacy = JSONObject()
+                .put("user_id", uid)
+                .put("media_url", url)
+                .put("media_type", if (isVideo) "video" else "image")
+                .put("caption", caption.trim())
+                .put("expires_at", expiresIso)
+            http.restPost("stories", legacy)
+        } else res
+
+        return when (finalRes) {
+            is AppResult.Error -> finalRes
             is AppResult.Success -> {
-                val id = if (res.data.length() > 0) res.data.getJSONObject(0).optAnyString("id") else UUID.randomUUID().toString()
+                val id = if (finalRes.data.length() > 0) finalRes.data.getJSONObject(0).optAnyString("id") else UUID.randomUUID().toString()
                 AppResult.Success(
                     Story(
                         id = id,
@@ -329,29 +434,121 @@ class SocialRepository(
                         caption = caption.trim(),
                         createdAt = isoNow(),
                         expiresAt = expiresIso,
+                        privacy = privacy,
+                        allowedUserIds = allowedUserIds,
+                        hiddenUserIds = hiddenUserIds,
+                        overlayJson = overlayJson,
+                        durationSec = durationSec.coerceIn(3, 60),
                     )
                 )
             }
         }
     }
 
+    suspend fun deleteStory(storyId: String): AppResult<Unit> =
+        http.restDelete("stories", "id=eq.${SupabaseConfig.encodeQuery(storyId)}")
+
     suspend fun markStoryViewed(storyId: String, authorId: String = "") {
         val me = profiles.currentUserId ?: return
         if (authorId.isNotBlank() && authorId == me) return
-        val body = JSONObject().put("story_id", storyId).put("viewer_id", me)
-        http.restPost("story_views", body, prefer = "resolution=ignore-duplicates,return=minimal")
+        val rpc = http.restRpcRaw("record_story_view", JSONObject().put("p_story_id", storyId))
+        if (rpc is AppResult.Error) {
+            val body = JSONObject().put("story_id", storyId).put("viewer_id", me)
+            http.restPost("story_views", body, prefer = "resolution=ignore-duplicates,return=minimal")
+        }
+    }
+
+    /**
+     * Strictly owner-only: backend RPC `get_story_viewers` rejects non-owners.
+     */
+    suspend fun fetchStoryViewers(storyId: String, storyAuthorId: String): AppResult<List<StoryViewer>> {
+        val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        if (me != storyAuthorId) return AppResult.Error("Only the story owner can view viewers.", 403)
+        val rpc = http.restRpcArray("get_story_viewers", JSONObject().put("p_story_id", storyId))
+        if (rpc is AppResult.Success) {
+            val viewers = buildList {
+                for (i in 0 until rpc.data.length()) {
+                    val o = rpc.data.getJSONObject(i)
+                    add(
+                        StoryViewer(
+                            viewerId = o.optAnyString("viewer_id"),
+                            username = o.optAnyString("username").ifBlank { "user" },
+                            displayName = o.optAnyString("display_name").ifBlank { "SumerGram User" },
+                            avatarUrl = o.optNullableString("avatar_url"),
+                            isVerified = o.optAnyBool("is_verified"),
+                            viewedAt = o.optAnyString("viewed_at"),
+                            reaction = o.optNullableString("reaction"),
+                        )
+                    )
+                }
+            }
+            return AppResult.Success(viewers)
+        }
+        // Fallback direct query (still protected by owner-only RLS on story_views)
+        val res = http.restGetArray("story_views", "story_id=eq.${SupabaseConfig.encodeQuery(storyId)}&select=viewer_id,created_at&order=created_at.desc")
+        return when (res) {
+            is AppResult.Error -> res
+            is AppResult.Success -> {
+                val ids = mutableSetOf<String>()
+                val pairs = mutableListOf<Pair<String, String>>()
+                for (i in 0 until res.data.length()) {
+                    val o = res.data.getJSONObject(i)
+                    val vid = o.optAnyString("viewer_id")
+                    if (vid.isNotBlank() && vid != me) {
+                        ids.add(vid)
+                        pairs.add(vid to o.optAnyString("created_at"))
+                    }
+                }
+                val profMap = profiles.getProfilesByIds(ids)
+                AppResult.Success(
+                    pairs.map { (vid, ts) ->
+                        val p = profMap[vid]
+                        StoryViewer(
+                            viewerId = vid,
+                            username = p?.username ?: "user",
+                            displayName = p?.displayName ?: "SumerGram User",
+                            avatarUrl = p?.avatarUrl,
+                            isVerified = p?.isVerified ?: false,
+                            viewedAt = ts,
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    suspend fun reactToStory(storyId: String, emoji: String): AppResult<Unit> {
+        val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        val body = JSONObject()
+            .put("story_id", storyId)
+            .put("user_id", me)
+            .put("emoji", emoji)
+        return when (val r = http.restPost("story_reactions", body, prefer = "resolution=merge-duplicates,return=minimal")) {
+            is AppResult.Error -> r
+            is AppResult.Success -> AppResult.Success(Unit)
+        }
     }
 
     private fun parsePost(obj: JSONObject): Post {
         val url = obj.optNullableString("media_url", "image_url", "video_url")
+        val urls = obj.optStringList("media_urls").ifEmpty {
+            if (!url.isNullOrBlank()) listOf(url) else emptyList()
+        }
+        val aspect = if (obj.has("aspect_ratio") && !obj.isNull("aspect_ratio")) {
+            obj.optDouble("aspect_ratio", 0.0).toFloat()
+        } else 0f
         return Post(
             id = obj.optAnyString("id"),
             authorId = obj.optAnyString("user_id", "author_id"),
             content = obj.optAnyString("content", "caption", "body"),
-            mediaUrl = url,
-            mediaType = parseMediaType(obj.optAnyString("media_type"), url),
+            mediaUrl = url ?: urls.firstOrNull(),
+            mediaUrls = urls,
+            mediaType = parseMediaType(obj.optAnyString("media_type"), url ?: urls.firstOrNull()),
+            aspectRatio = aspect,
             likesCount = obj.optAnyInt("likes_count"),
             commentsCount = obj.optAnyInt("comments_count"),
+            isPinned = obj.optAnyBool("is_pinned"),
+            visibility = obj.optAnyString("visibility").ifBlank { "public" },
             createdAt = obj.optAnyString("created_at"),
         )
     }
@@ -373,7 +570,6 @@ class SocialRepository(
 
     private fun parseIsoMillis(raw: String): Long? {
         if (raw.isBlank()) return null
-        // Normalize space separator, +00:00 -> Z, and truncate micro/nanoseconds to 3ms digits for SimpleDateFormat
         val cleaned = raw.trim()
             .replace(" ", "T")
             .replace(Regex("\\+00:00$"), "Z")
@@ -402,6 +598,14 @@ class SocialRepository(
     }
 
     companion object {
+        fun extractHashtags(text: String): List<String> =
+            Regex("#([\\p{L}0-9_]+)")
+                .findAll(text)
+                .map { it.groupValues[1].lowercase() }
+                .distinct()
+                .take(15)
+                .toList()
+
         fun parseMediaType(raw: String, url: String?): MediaType {
             val lower = raw.lowercase()
             val urlLower = url?.lowercase().orEmpty()

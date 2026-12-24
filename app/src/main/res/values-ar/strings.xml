@@ -174,4 +174,150 @@
     <string name="diagnostics_subtitle">فحص مباشر للمصادقة و14 جدولاً و4 حاويات وRealtime ودوال الحافة.</string>
     <string name="error_generic">تعذر إتمام الطلب. حاول مرة أخرى.</string>
     <string name="status_missing_key">مفتاح SUPABASE_ANON_KEY غير موجود في Secrets.</string>
+
+    <!-- المصادقة والحسابات -->
+    <string name="auth_email_or_username">البريد الإلكتروني أو اسم المستخدم</string>
+    <string name="auth_error_identifier_empty">أدخل البريد الإلكتروني أو اسم المستخدم.</string>
+
+    <!-- إجراءات عامة -->
+    <string name="action_back">رجوع</string>
+    <string name="action_done">تم</string>
+    <string name="action_copy">نسخ</string>
+    <string name="action_forward">إعادة توجيه</string>
+    <string name="action_archive">أرشفة</string>
+    <string name="action_unarchive">إلغاء الأرشفة</string>
+    <string name="action_unmute">إلغاء الكتم</string>
+
+    <!-- الشارات والمنشورات والقصص -->
+    <string name="verified_badge_desc">حساب موثّق</string>
+    <string name="announcement_label">إعلان</string>
+    <string name="post_pinned_label">منشور مثبّت</string>
+    <string name="post_pin_label">تثبيت المنشور</string>
+    <string name="post_unpin_label">إلغاء تثبيت المنشور</string>
+    <string name="story_privacy_title">جمهور القصة</string>
+    <string name="privacy_public">الجميع</string>
+    <string name="privacy_followers">المتابعون</string>
+    <string name="privacy_selected">أشخاص محددون</string>
+    <string name="privacy_hidden">قائمة الإخفاء</string>
+    <string name="story_reply_hint">رد على القصة…</string>
+    <string name="story_viewers_title">المشاهدون (%1$d)</string>
+    <string name="story_viewers_empty">لا توجد مشاهدات بعد.</string>
+
+    <!-- استوديو سومرغرام -->
+    <string name="studio_title">استوديو SumerGram</string>
+    <string name="studio_mode_post">وسائط المنشور والألبوم</string>
+    <string name="studio_mode_story">محرر القصة</string>
+    <string name="studio_mode_chat">وسائط المحادثة</string>
+    <string name="studio_mode_avatar">الصورة الشخصية</string>
+    <string name="studio_mode_cover">صورة الغلاف</string>
+    <string name="studio_empty_title">اختر صوراً أو فيديو</string>
+    <string name="studio_empty_body">يستخدم منتقي النظام بدون الحاجة لصلاحيات تخزين واسعة.</string>
+    <string name="studio_pick_photos">صور</string>
+    <string name="studio_pick_video">فيديو</string>
+    <string name="studio_edit_photo">تعديل الصورة</string>
+    <string name="studio_edit_video">تعديل الفيديو</string>
+    <string name="studio_edited_badge">معدّل</string>
+    <string name="studio_text_hint">أضف نصاً على الصورة</string>
+    <string name="studio_draw_hint">ارسم بإصبعك فوق الصورة</string>
+    <string name="studio_trim_range">القص: %1$d ث – %2$d ث</string>
+    <string name="create_edit_in_studio">تعديل في الاستوديو</string>
+
+    <!-- المحادثات والمكالمات -->
+    <string name="chats_search_hint">ابحث في الرسائل…</string>
+    <string name="chats_filter_all">الكل</string>
+    <string name="chats_filter_unread">غير المقروءة</string>
+    <string name="chats_filter_archived">المؤرشفة</string>
+    <string name="chat_typing_indicator">يكتب الآن…</string>
+    <string name="chat_forwarded_label">رسالة محوّلة</string>
+    <string name="chat_delete_for_me">حذف لدي</string>
+    <string name="chat_delete_for_everyone">حذف للجميع</string>
+    <string name="call_video_label">فيديو</string>
+    <string name="call_incoming_video">مكالمة فيديو واردة</string>
+    <string name="call_camera_on">الكاميرا مفعّلة</string>
+    <string name="call_camera_off">إيقاف الكاميرا</string>
+    <string name="call_flip_camera">تبديل</string>
+    <string name="call_logs_title">سجل المكالمات</string>
+    <string name="call_logs_empty">لا توجد مكالمات بعد.</string>
+
+    <!-- الملف والتوثيق والقفل -->
+    <string name="profile_media">الوسائط</string>
+    <string name="profile_change_avatar">تغيير الصورة</string>
+    <string name="profile_change_cover">تغيير الغلاف</string>
+    <string name="user_suspended_badge">موقوف</string>
+    <string name="blocked_profile_title">مستخدم محظور</string>
+    <string name="blocked_profile_body">ألغِ الحظر لمشاهدة المنشورات وإرسال الرسائل.</string>
+    <string name="verification_title">التوثيق</string>
+    <string name="verification_subtitle">اطلب شارة التوثيق الرسمية التي يراجعها المطور.</string>
+    <string name="verification_already_desc">حسابك موثّق رسمياً.</string>
+    <string name="verification_verified_label">موثّق</string>
+    <string name="verification_request_cta">طلب التوثيق</string>
+    <string name="verification_category_label">الفئة</string>
+    <string name="verification_reason_hint">لماذا يستحق هذا الحساب التوثيق؟</string>
+    <string name="verification_url_hint">رابط مرجعي (اختياري)</string>
+    <string name="verification_submit_cta">إرسال الطلب</string>
+    <string name="verification_history_title">سجل الطلبات</string>
+    <string name="verification_admin_note">ملاحظة الإدارة</string>
+    <string name="lock_prompt_title">SumerGram مقفل</string>
+    <string name="lock_prompt_subtitle">تحقق من هويتك لفتح الرسائل والحساب.</string>
+    <string name="lock_unlock_button">فتح القفل</string>
+    <string name="lock_no_hardware">القفل البيومتري غير متاح على هذا الجهاز.</string>
+    <string name="maintenance_title">التطبيق تحت الصيانة</string>
+    <string name="maintenance_default_body">سومرغرام متوقف مؤقتاً للصيانة. حاول مرة أخرى قريباً.</string>
+
+    <!-- الإعدادات المتقدمة -->
+    <string name="settings_accounts">الحسابات</string>
+    <string name="settings_add_account">إضافة حساب</string>
+    <string name="settings_font_scale">حجم الخط</string>
+    <string name="settings_reduce_motion">تقليل الحركة</string>
+    <string name="settings_reduce_transparency">تقليل الشفافية</string>
+    <string name="settings_security">الأمان</string>
+    <string name="settings_app_lock">قفل التطبيق بالبصمة</string>
+    <string name="settings_change_email">تغيير البريد</string>
+    <string name="settings_change_password">تغيير كلمة المرور</string>
+    <string name="settings_sign_out_others">تسجيل الخروج من الأجهزة الأخرى</string>
+    <string name="settings_show_last_seen">إظهار آخر ظهور</string>
+    <string name="settings_who_messages">من يمكنه مراسلتي</string>
+    <string name="settings_who_comments">من يمكنه التعليق</string>
+    <string name="settings_hidden_words_hint">كلمات مخفية (مفصولة بفاصلة)</string>
+    <string name="settings_no_blocked_users">لا يوجد مستخدمون محظورون.</string>
+    <string name="notif_cat_messages">الرسائل</string>
+    <string name="notif_cat_calls">المكالمات الصوتية والمرئية</string>
+    <string name="notif_cat_social">الإعجابات والتعليقات والمتابعة</string>
+    <string name="notif_cat_system">النظام والتوثيق</string>
+    <string name="settings_storage">التخزين والوسائط</string>
+    <string name="settings_cache_size">حجم الذاكرة المؤقتة</string>
+    <string name="settings_clear_cache">مسح الكاش</string>
+    <string name="settings_media_quality">جودة الوسائط</string>
+
+    <!-- لوحة المطور -->
+    <string name="admin_dashboard_title">لوحة تحكم المطور</string>
+    <string name="admin_open_console">لوحة المطور</string>
+    <string name="admin_role_badge">مطور معتمد</string>
+    <string name="admin_tab_stats">نظرة عامة</string>
+    <string name="admin_tab_users">المستخدمون</string>
+    <string name="admin_tab_verifications">التوثيق</string>
+    <string name="admin_tab_reports">البلاغات</string>
+    <string name="admin_tab_config">الإعدادات</string>
+    <string name="admin_tab_audit">السجل</string>
+    <string name="admin_stat_users">المستخدمون</string>
+    <string name="admin_stat_posts">المنشورات</string>
+    <string name="admin_stat_stories">القصص</string>
+    <string name="admin_stat_messages">الرسائل</string>
+    <string name="admin_stat_verified">موثقون</string>
+    <string name="admin_stat_suspended">موقوفون</string>
+    <string name="admin_stat_reports">بلاغات مفتوحة</string>
+    <string name="admin_stat_verifications">طلبات توثيق</string>
+    <string name="admin_empty_queue">لا توجد عناصر معلقة حالياً.</string>
+    <string name="admin_approve">موافقة</string>
+    <string name="admin_reject">رفض</string>
+    <string name="admin_revoke">سحب التوثيق</string>
+    <string name="admin_remove_content">حذف المحتوى</string>
+    <string name="admin_dismiss">تجاهل</string>
+    <string name="admin_maintenance_mode">وضع الصيانة</string>
+    <string name="admin_stories_enabled">تفعيل القصص</string>
+    <string name="admin_calls_enabled">تفعيل المكالمات</string>
+    <string name="admin_registrations_enabled">السماح بالتسجيل</string>
+    <string name="admin_announcement_hint">شريط إعلان عام</string>
+    <string name="admin_maintenance_msg_hint">رسالة الصيانة</string>
+    <string name="admin_min_version_hint">أقل إصدار أندرويد</string>
 </resources>

@@ -1,15 +1,13 @@
 package com.example.ui.screens
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,19 +19,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,19 +51,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.domain.StoryPrivacy
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.components.glassSpecularRim
+import com.example.ui.studio.MediaStudioScreen
+import com.example.ui.studio.StudioMediaItem
+import com.example.ui.studio.StudioMode
 import com.example.ui.theme.SumerTheme
 
 @Composable
@@ -65,19 +74,22 @@ fun CreateScreen(
     isPublishing: Boolean,
     uploadProgress: Int?,
     initialTab: Int = 0,
-    onPublishPost: (String, Uri?, Boolean, (Boolean, String?) -> Unit) -> Unit,
-    onPublishStory: (Uri, Boolean, String, (Boolean, String?) -> Unit) -> Unit,
+    defaultStoryPrivacy: StoryPrivacy = StoryPrivacy.PUBLIC,
+    onPublishPostMulti: (String, List<Pair<Uri, Boolean>>, Float, (Boolean, String?) -> Unit) -> Unit,
+    onPublishStory: (Uri, Boolean, String, StoryPrivacy, String?, Int, (Boolean, String?) -> Unit) -> Unit,
     onCreateChannel: (String, String, Boolean, (Boolean, String?) -> Unit) -> Unit,
+    onCancelUpload: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     onSuccessNavigateHome: () -> Unit,
     contentBottomPadding: Dp = 100.dp,
 ) {
     val glass = SumerTheme.glass
-    val context = LocalContext.current
     var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
     var caption by remember { mutableStateOf("") }
-    var selectedUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedIsVideo by remember { mutableStateOf(false) }
+    var selectedItems by remember { mutableStateOf<List<StudioMediaItem>>(emptyList()) }
+    var primaryAspect by remember { mutableStateOf(0f) }
+    var storyPrivacy by remember(defaultStoryPrivacy) { mutableStateOf(defaultStoryPrivacy) }
+    var showStudio by remember { mutableStateOf(false) }
 
     var channelName by remember { mutableStateOf("") }
     var channelDesc by remember { mutableStateOf("") }
@@ -87,14 +99,17 @@ fun CreateScreen(
     val storySuccessMsg = stringResource(R.string.create_success_story)
     val channelSuccessMsg = stringResource(R.string.create_success_channel)
 
-    val mediaPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            selectedUri = uri
-            val mime = context.contentResolver.getType(uri).orEmpty()
-            selectedIsVideo = mime.startsWith("video/")
-        }
+    if (showStudio) {
+        MediaStudioScreen(
+            mode = if (tab == 1) StudioMode.STORY else StudioMode.POST,
+            onDismiss = { showStudio = false },
+            onConfirm = { result ->
+                selectedItems = result.items
+                primaryAspect = result.primaryAspectRatio
+                showStudio = false
+            },
+        )
+        return
     }
 
     val tabs = listOf(
@@ -116,7 +131,12 @@ fun CreateScreen(
             SumerSegmentedControl(
                 options = tabs,
                 selectedIndex = tab,
-                onSelect = { tab = it },
+                onSelect = {
+                    tab = it
+                    if (it == 1 && selectedItems.size > 1) {
+                        selectedItems = selectedItems.take(1)
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
                 testTagPrefix = "create_tab",
             )
@@ -128,7 +148,6 @@ fun CreateScreen(
                 shape = RoundedCornerShape(24.dp),
             ) {
                 if (tab == 2) {
-                    // Create Channel Form
                     Icon(
                         imageVector = Icons.Outlined.Campaign,
                         contentDescription = null,
@@ -190,7 +209,8 @@ fun CreateScreen(
                         testTag = "create_channel_submit",
                     )
                 } else {
-                    // Post or Story Form
+                    // Launch SumerGram Media Studio
+                    val lead = selectedItems.firstOrNull()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -198,45 +218,135 @@ fun CreateScreen(
                             .clip(RoundedCornerShape(18.dp))
                             .background(glass.canvas.copy(alpha = 0.65f))
                             .border(0.85.dp, glassSpecularRim(glass), RoundedCornerShape(18.dp))
-                            .clickable {
-                                mediaPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                                )
-                            }
+                            .clickable { showStudio = true }
                             .testTag("create_pick_media"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (selectedUri != null) {
+                        if (lead != null) {
                             AsyncImage(
-                                model = selectedUri,
+                                model = lead.activeUri,
                                 contentDescription = "Selected media",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            if (selectedIsVideo) {
+                            if (lead.isVideo) {
                                 Box(
                                     modifier = Modifier
                                         .size(52.dp)
-                                        .clip(RoundedCornerShape(26.dp))
+                                        .clip(CircleShape)
                                         .background(Color.Black.copy(alpha = 0.6f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = "Video", tint = Color.White, modifier = Modifier.size(30.dp))
                                 }
                             }
+                            if (selectedItems.size > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.65f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text("+${selectedItems.size - 1}", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.62f))
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.create_edit_in_studio),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                )
+                            }
                         } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
                                 Icon(
-                                    imageVector = Icons.Outlined.AddPhotoAlternate,
+                                    imageVector = Icons.Rounded.AutoAwesome,
                                     contentDescription = null,
                                     tint = glass.accent,
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(38.dp),
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = stringResource(R.string.create_pick_media),
+                                    text = stringResource(R.string.studio_title),
                                     style = MaterialTheme.typography.titleSmall,
+                                    color = glass.textPrimary,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.create_pick_media),
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = glass.textSecondary,
+                                )
+                            }
+                        }
+                    }
+
+                    // Carousel thumbnail strip with remove button
+                    if (selectedItems.size > 1) {
+                        Spacer(Modifier.height(10.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(selectedItems, key = { _, it -> it.id }) { idx, item ->
+                                Box(modifier = Modifier.size(64.dp)) {
+                                    AsyncImage(
+                                        model = item.activeUri,
+                                        contentDescription = "Item ${idx + 1}",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .border(0.75.dp, glass.glassBorder, RoundedCornerShape(12.dp)),
+                                    )
+                                    IconButton(
+                                        onClick = { selectedItems = selectedItems.filterNot { it.id == item.id } },
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.65f)),
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(13.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Story privacy selector
+                    if (tab == 1) {
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = stringResource(R.string.story_privacy_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = glass.textSecondary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        val privacyOptions = listOf(
+                            StoryPrivacy.PUBLIC to stringResource(R.string.privacy_public),
+                            StoryPrivacy.FOLLOWERS to stringResource(R.string.privacy_followers),
+                            StoryPrivacy.SELECTED to stringResource(R.string.privacy_selected),
+                            StoryPrivacy.HIDDEN to stringResource(R.string.privacy_hidden),
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(privacyOptions) { _, (value, label) ->
+                                val active = storyPrivacy == value
+                                FilterChip(
+                                    selected = active,
+                                    onClick = { storyPrivacy = value },
+                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = glass.accent.copy(alpha = 0.2f),
+                                        selectedLabelColor = glass.accent,
+                                    ),
+                                    shape = CircleShape,
                                 )
                             }
                         }
@@ -255,12 +365,20 @@ fun CreateScreen(
 
                     if (uploadProgress != null) {
                         Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.create_uploading, uploadProgress),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = glass.accentSecondary,
-                        )
-                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.create_uploading, uploadProgress),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = glass.accentSecondary,
+                            )
+                            TextButton(onClick = onCancelUpload) {
+                                Text(stringResource(R.string.action_cancel), color = glass.destructive)
+                            }
+                        }
                         LinearProgressIndicator(
                             progress = { (uploadProgress / 100f).coerceIn(0f, 1f) },
                             color = glass.accent,
@@ -274,13 +392,14 @@ fun CreateScreen(
                     GlassPrimaryButton(
                         text = if (tab == 0) stringResource(R.string.create_publish_post) else stringResource(R.string.create_publish_story),
                         loading = isPublishing,
-                        enabled = if (tab == 0) (caption.isNotBlank() || selectedUri != null) else (selectedUri != null),
+                        enabled = if (tab == 0) (caption.isNotBlank() || selectedItems.isNotEmpty()) else (selectedItems.isNotEmpty()),
                         onClick = {
                             if (tab == 0) {
-                                onPublishPost(caption, selectedUri, selectedIsVideo) { ok, err ->
+                                val pairs = selectedItems.map { it.activeUri to it.isVideo }
+                                onPublishPostMulti(caption, pairs, primaryAspect) { ok, err ->
                                     if (ok) {
                                         caption = ""
-                                        selectedUri = null
+                                        selectedItems = emptyList()
                                         onShowMessage(postSuccessMsg)
                                         onSuccessNavigateHome()
                                     } else {
@@ -288,11 +407,21 @@ fun CreateScreen(
                                     }
                                 }
                             } else {
-                                val uri = selectedUri ?: return@GlassPrimaryButton
-                                onPublishStory(uri, selectedIsVideo, caption) { ok, err ->
+                                val item = selectedItems.firstOrNull() ?: return@GlassPrimaryButton
+                                val durationSec = if (item.isVideo) {
+                                    ((item.trimEndMs - item.trimStartMs) / 1000L).toInt().coerceIn(3, 60)
+                                } else 5
+                                onPublishStory(
+                                    item.activeUri,
+                                    item.isVideo,
+                                    caption,
+                                    storyPrivacy,
+                                    item.overlayJson,
+                                    durationSec,
+                                ) { ok, err ->
                                     if (ok) {
                                         caption = ""
-                                        selectedUri = null
+                                        selectedItems = emptyList()
                                         onShowMessage(storySuccessMsg)
                                         onSuccessNavigateHome()
                                     } else {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,19 +17,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +67,8 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.NameWithBadge
+import com.example.ui.components.RichSocialText
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.components.glassSpecularRim
@@ -78,8 +84,10 @@ fun ExploreScreen(
     channels: List<Channel>,
     loading: Boolean,
     myUserId: String?,
+    blockedIds: Set<String> = emptySet(),
     onQueryChange: (String) -> Unit,
     onToggleFollow: (Profile) -> Unit,
+    onOpenUserProfile: (Profile) -> Unit = {},
     onMessageUser: (Profile) -> Unit,
     onCallUser: (Profile) -> Unit,
     onJoinChannel: (Channel) -> Unit,
@@ -94,6 +102,10 @@ fun ExploreScreen(
         stringResource(R.string.explore_tab_people),
         stringResource(R.string.explore_tab_channels),
     )
+    val hashtagSuggestions = remember { listOf("#sumergram", "#design", "#baghdad", "#tech", "#photography") }
+
+    val filteredPosts = remember(posts, blockedIds) { posts.filterNot { it.authorId in blockedIds } }
+    val filteredPeople = remember(people, blockedIds) { people.filterNot { it.id in blockedIds } }
 
     Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         SumerTopHeader(title = stringResource(R.string.nav_explore))
@@ -106,7 +118,31 @@ fun ExploreScreen(
                 leadingIcon = Icons.Outlined.Search,
                 testTag = "explore_search_input",
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(hashtagSuggestions) { tag ->
+                    val active = query.equals(tag, ignoreCase = true)
+                    FilterChip(
+                        selected = active,
+                        onClick = { onQueryChange(if (active) "" else tag) },
+                        label = { Text(tag, style = MaterialTheme.typography.labelMedium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = glass.accent.copy(alpha = 0.2f),
+                            selectedLabelColor = glass.accent,
+                            containerColor = glass.glassFill.copy(alpha = 0.72f),
+                            labelColor = glass.textSecondary,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = active,
+                            borderColor = glass.glassBorder,
+                            selectedBorderColor = glass.accent.copy(alpha = 0.55f),
+                        ),
+                        shape = CircleShape,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             SumerSegmentedControl(
                 options = tabs,
                 selectedIndex = selectedTab,
@@ -122,7 +158,7 @@ fun ExploreScreen(
         } else {
             when (selectedTab) {
                 0 -> {
-                    if (posts.isEmpty()) {
+                    if (filteredPosts.isEmpty()) {
                         EmptyStateView(
                             icon = Icons.Outlined.Search,
                             title = stringResource(R.string.explore_empty),
@@ -136,7 +172,8 @@ fun ExploreScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            items(posts, key = { it.id }) { post ->
+                            items(filteredPosts, key = { it.id }) { post ->
+                                val urls = post.allMediaUrls
                                 Box(
                                     modifier = Modifier
                                         .aspectRatio(1f)
@@ -146,9 +183,9 @@ fun ExploreScreen(
                                         .clickable { selectedPost = post },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (!post.mediaUrl.isNullOrBlank()) {
+                                    if (urls.isNotEmpty()) {
                                         AsyncImage(
-                                            model = post.mediaUrl,
+                                            model = urls.first(),
                                             contentDescription = post.content,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize(),
@@ -160,14 +197,19 @@ fun ExploreScreen(
                                                 tint = Color.White,
                                                 modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp),
                                             )
+                                        } else if (urls.size > 1) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Collections,
+                                                contentDescription = "Carousel",
+                                                tint = Color.White,
+                                                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp),
+                                            )
                                         }
                                     } else {
-                                        Text(
+                                        RichSocialText(
                                             text = post.content,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = glass.textPrimary,
-                                            maxLines = 4,
-                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(10.dp),
                                         )
                                     }
@@ -177,31 +219,39 @@ fun ExploreScreen(
                     }
                 }
                 1 -> {
-                    if (people.isEmpty()) {
+                    if (filteredPeople.isEmpty()) {
                         EmptyStateView(Icons.Outlined.Search, stringResource(R.string.explore_empty), "")
                     } else {
                         LazyColumn(
                             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            items(people, key = { it.id }) { person ->
-                                GlassCard(contentPadding = PaddingValues(12.dp)) {
+                            items(filteredPeople, key = { it.id }) { person ->
+                                GlassCard(
+                                    onClick = { onOpenUserProfile(person) },
+                                    contentPadding = PaddingValues(12.dp),
+                                ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         LiquidAvatar(person.avatarUrl, person.displayName, size = 46.dp, showOnlineDot = person.isOnline)
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Text(person.displayName, style = MaterialTheme.typography.titleSmall, color = glass.textPrimary)
+                                            NameWithBadge(
+                                                name = person.displayName,
+                                                isVerified = person.isVerified,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                badgeSize = 14.dp,
+                                            )
                                             Text(bidiLtr("@${person.username}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
                                         }
                                         if (person.id != myUserId) {
-                                            IconButton(onClick = { onMessageUser(person) }) {
+                                            IconButton(onClick = { onMessageUser(person) }, modifier = Modifier.size(48.dp)) {
                                                 Icon(
                                                     imageVector = Icons.Outlined.ChatBubbleOutline,
                                                     contentDescription = stringResource(R.string.profile_message),
                                                     tint = glass.accent,
                                                 )
                                             }
-                                            IconButton(onClick = { onCallUser(person) }) {
+                                            IconButton(onClick = { onCallUser(person) }, modifier = Modifier.size(48.dp)) {
                                                 Icon(Icons.Rounded.Phone, contentDescription = stringResource(R.string.profile_call), tint = glass.online)
                                             }
                                             GlassPrimaryButton(
@@ -276,21 +326,37 @@ fun ExploreScreen(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 28.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            post.author?.let {
+                                selectedPost = null
+                                onOpenUserProfile(it)
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     LiquidAvatar(post.author?.avatarUrl, post.author?.displayName ?: "S", size = 38.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(post.author?.displayName ?: "SumerGram User", style = MaterialTheme.typography.titleSmall, color = glass.textPrimary)
+                        NameWithBadge(
+                            name = post.author?.displayName ?: "SumerGram User",
+                            isVerified = post.author?.isVerified == true,
+                            style = MaterialTheme.typography.titleSmall,
+                            badgeSize = 14.dp,
+                        )
                         Text(bidiLtr("@${post.author?.username ?: "member"}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
                     }
                 }
-                if (!post.mediaUrl.isNullOrBlank()) {
+                val previewUrl = post.allMediaUrls.firstOrNull()
+                if (!previewUrl.isNullOrBlank()) {
                     Spacer(Modifier.height(12.dp))
                     if (post.mediaType == MediaType.VIDEO) {
-                        com.example.media.Media3VideoPlayer(videoUrl = post.mediaUrl, aspectRatio = 4f / 5f)
+                        com.example.media.Media3VideoPlayer(videoUrl = previewUrl, aspectRatio = 4f / 5f)
                     } else {
                         AsyncImage(
-                            model = post.mediaUrl,
+                            model = previewUrl,
                             contentDescription = post.content,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(RoundedCornerShape(16.dp)),
@@ -299,7 +365,7 @@ fun ExploreScreen(
                 }
                 if (post.content.isNotBlank()) {
                     Spacer(Modifier.height(12.dp))
-                    Text(post.content, style = MaterialTheme.typography.bodyLarge, color = glass.textPrimary)
+                    RichSocialText(text = post.content, style = MaterialTheme.typography.bodyLarge, color = glass.textPrimary)
                 }
             }
         }

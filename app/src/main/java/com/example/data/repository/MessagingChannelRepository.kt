@@ -7,8 +7,11 @@ import com.example.data.remote.optAnyBool
 import com.example.data.remote.optAnyInt
 import com.example.data.remote.optAnyString
 import com.example.data.remote.optNullableString
+import com.example.data.remote.optStringList
 import com.example.domain.AppNotification
 import com.example.domain.AppResult
+import com.example.domain.CallLogEntry
+import com.example.domain.CallType
 import com.example.domain.Channel
 import com.example.domain.ChannelMember
 import com.example.domain.ChannelMessage
@@ -17,6 +20,7 @@ import com.example.domain.ChatMessage
 import com.example.domain.Conversation
 import com.example.domain.MediaType
 import com.example.domain.NotificationKind
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -48,9 +52,9 @@ class MessagingChannelRepository(
                     val obj = res.data.getJSONObject(i)
                     val u1 = obj.optAnyString("user1_id", "participant_one", "sender_id", "created_by")
                     val u2 = obj.optAnyString("user2_id", "participant_two", "receiver_id", "peer_id")
-                    // Safety net: never expose conversations where the current user is not a participant
                     if (u1.isNotBlank() && u2.isNotBlank() && u1 != me && u2 != me) continue
-                    val peerId = if (u1 == me) u2 else u1
+                    val isU1 = u1 == me
+                    val peerId = if (isU1) u2 else u1
                     if (peerId.isNotBlank()) peerIds.add(peerId)
                     raw.add(
                         Conversation(
@@ -59,11 +63,18 @@ class MessagingChannelRepository(
                             lastMessage = obj.optAnyString("last_message", "last_message_text"),
                             lastMessageAt = obj.optAnyString("last_message_at", "updated_at", "created_at"),
                             unreadCount = obj.optAnyInt("unread_count"),
+                            isPinned = if (isU1) obj.optAnyBool("pinned_by_u1") else obj.optAnyBool("pinned_by_u2"),
+                            isArchived = if (isU1) obj.optAnyBool("archived_by_u1") else obj.optAnyBool("archived_by_u2"),
+                            isMuted = if (isU1) obj.optAnyBool("muted_by_u1") else obj.optAnyBool("muted_by_u2"),
                         )
                     )
                 }
                 val profileMap = profiles.getProfilesByIds(peerIds)
-                AppResult.Success(raw.distinctBy { it.id }.map { it.copy(peer = profileMap[it.peerId]) })
+                AppResult.Success(
+                    raw.distinctBy { it.id }
+                        .map { it.copy(peer = profileMap[it.peerId]) }
+                        .sortedWith(compareByDescending<Conversation> { it.isPinned }.thenByDescending { it.lastMessageAt })
+                )
             }
         }
     }
@@ -93,6 +104,23 @@ class MessagingChannelRepository(
         }
     }
 
+    suspend fun updateConversationFlag(conversationId: String, flagPrefix: String, value: Boolean): AppResult<Unit> {
+        val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        val convRes = http.restGetArray("conversations", "id=eq.${SupabaseConfig.encodeQuery(conversationId)}&select=user1_id,user2_id")
+        if (convRes !is AppResult.Success || convRes.data.length() == 0) {
+            return AppResult.Error("Conversation not found.")
+        }
+        val u1 = convRes.data.getJSONObject(0).optAnyString("user1_id")
+        val col = if (u1 == me) "${flagPrefix}_by_u1" else "${flagPrefix}_by_u2"
+        return when (val r = http.restPatch("conversations", "id=eq.${SupabaseConfig.encodeQuery(conversationId)}", JSONObject().put(col, value))) {
+            is AppResult.Error -> r
+            is AppResult.Success -> AppResult.Success(Unit)
+        }
+    }
+
+    suspend fun deleteConversation(conversationId: String): AppResult<Unit> =
+        http.restDelete("conversations", "id=eq.${SupabaseConfig.encodeQuery(conversationId)}")
+
     private suspend fun touchConversationLastMessage(conversationId: String, preview: String) {
         val patch = JSONObject()
             .put("last_message", preview.take(120))
@@ -107,15 +135,67 @@ class MessagingChannelRepository(
     }
 
     suspend fun fetchMessages(conversationId: String): AppResult<List<ChatMessage>> {
-        val q = "conversation_id=eq.${SupabaseConfig.encodeQuery(conversationId)}&select=*&order=created_at.asc&limit=150"
+        val me = profiles.currentUserId
+        val q = "conversation_id=eq.${SupabaseConfig.encodeQuery(conversationId)}&select=*&order=created_at.asc&limit=180"
         return when (val res = http.restGetArray("chat_messages", q)) {
             is AppResult.Error -> res
             is AppResult.Success -> {
                 val list = mutableListOf<ChatMessage>()
                 for (i in 0 until res.data.length()) {
-                    list.add(parseChatMessage(res.data.getJSONObject(i)))
+                    val obj = res.data.getJSONObject(i)
+                    val deletedFor = obj.optStringList("deleted_for")
+                    if (!me.isNullOrBlank() && me in deletedFor) continue
+                    list.add(parseChatMessage(obj))
                 }
-                AppResult.Success(list)
+                val enriched = attachMessageReactions(list, me)
+                AppResult.Success(enriched)
+            }
+        }
+    }
+
+    private suspend fun attachMessageReactions(messages: List<ChatMessage>, me: String?): List<ChatMessage> {
+        if (messages.isEmpty()) return messages
+        val ids = messages.map { it.id }.filter { it.isNotBlank() }.distinct()
+        if (ids.isEmpty()) return messages
+        val countsByMsg = mutableMapOf<String, MutableMap<String, Int>>()
+        val mineByMsg = mutableMapOf<String, MutableSet<String>>()
+        ids.chunked(60).forEach { chunk ->
+            val joined = chunk.joinToString(",")
+            val res = http.restGetArray("message_reactions", "message_id=in.(${SupabaseConfig.encodeQuery(joined)})&select=message_id,user_id,emoji")
+            if (res is AppResult.Success) {
+                for (i in 0 until res.data.length()) {
+                    val o = res.data.getJSONObject(i)
+                    val mid = o.optAnyString("message_id")
+                    val uid = o.optAnyString("user_id")
+                    val emoji = o.optAnyString("emoji")
+                    if (mid.isNotBlank() && emoji.isNotBlank()) {
+                        val map = countsByMsg.getOrPut(mid) { mutableMapOf() }
+                        map[emoji] = (map[emoji] ?: 0) + 1
+                        if (!me.isNullOrBlank() && uid == me) {
+                            mineByMsg.getOrPut(mid) { mutableSetOf() }.add(emoji)
+                        }
+                    }
+                }
+            }
+        }
+        return messages.map { m ->
+            m.copy(
+                reactions = countsByMsg[m.id].orEmpty(),
+                myReactions = mineByMsg[m.id].orEmpty(),
+            )
+        }
+    }
+
+    suspend fun toggleMessageReaction(messageId: String, emoji: String, alreadyReacted: Boolean): AppResult<Unit> {
+        val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        return if (alreadyReacted) {
+            val q = "message_id=eq.${SupabaseConfig.encodeQuery(messageId)}&user_id=eq.${SupabaseConfig.encodeQuery(me)}&emoji=eq.${SupabaseConfig.encodeQuery(emoji)}"
+            http.restDelete("message_reactions", q)
+        } else {
+            val body = JSONObject().put("message_id", messageId).put("user_id", me).put("emoji", emoji)
+            when (val r = http.restPost("message_reactions", body, prefer = "resolution=ignore-duplicates,return=minimal")) {
+                is AppResult.Error -> r
+                is AppResult.Success -> AppResult.Success(Unit)
             }
         }
     }
@@ -124,6 +204,7 @@ class MessagingChannelRepository(
         conversationId: String,
         text: String,
         replyToId: String? = null,
+        forwardedFromId: String? = null,
     ): AppResult<ChatMessage> {
         val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
         val body = JSONObject()
@@ -132,6 +213,7 @@ class MessagingChannelRepository(
             .put("content", text.trim())
             .put("media_type", "text")
         replyToId?.let { body.put("reply_to_id", it) }
+        forwardedFromId?.let { body.put("forwarded_from_id", it) }
         return when (val res = http.restPost("chat_messages", body)) {
             is AppResult.Error -> res
             is AppResult.Success -> {
@@ -219,6 +301,34 @@ class MessagingChannelRepository(
         }
     }
 
+    suspend fun togglePinMessage(messageId: String, pinned: Boolean): AppResult<Unit> {
+        return when (val r = http.restPatch("chat_messages", "id=eq.${SupabaseConfig.encodeQuery(messageId)}", JSONObject().put("is_pinned", pinned))) {
+            is AppResult.Error -> r
+            is AppResult.Success -> AppResult.Success(Unit)
+        }
+    }
+
+    suspend fun deleteMessageForEveryone(messageId: String): AppResult<Unit> {
+        val body = JSONObject().put("is_deleted", true).put("content", "")
+        val patch = http.restPatch("chat_messages", "id=eq.${SupabaseConfig.encodeQuery(messageId)}", body)
+        return if (patch is AppResult.Success) AppResult.Success(Unit)
+        else http.restDelete("chat_messages", "id=eq.${SupabaseConfig.encodeQuery(messageId)}")
+    }
+
+    suspend fun deleteMessageForMe(messageId: String): AppResult<Unit> {
+        val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        val existingRes = http.restGetArray("chat_messages", "id=eq.${SupabaseConfig.encodeQuery(messageId)}&select=deleted_for")
+        val existing = if (existingRes is AppResult.Success && existingRes.data.length() > 0) {
+            existingRes.data.getJSONObject(0).optStringList("deleted_for")
+        } else emptyList()
+        val updated = (existing + me).distinct()
+        val arr = JSONArray().apply { updated.forEach { put(it) } }
+        return when (val r = http.restPatch("chat_messages", "id=eq.${SupabaseConfig.encodeQuery(messageId)}", JSONObject().put("deleted_for", arr))) {
+            is AppResult.Error -> r
+            is AppResult.Success -> AppResult.Success(Unit)
+        }
+    }
+
     suspend fun deleteMessage(messageId: String): AppResult<Unit> =
         http.restDelete("chat_messages", "id=eq.${SupabaseConfig.encodeQuery(messageId)}")
 
@@ -226,6 +336,66 @@ class MessagingChannelRepository(
         val me = profiles.currentUserId ?: return
         val q = "conversation_id=eq.${SupabaseConfig.encodeQuery(conversationId)}&sender_id=neq.${SupabaseConfig.encodeQuery(me)}"
         http.restPatch("chat_messages", q, JSONObject().put("is_read", true))
+    }
+
+    // ── Call Logs ───────────────────────────────────────────────────────────────
+
+    suspend fun recordCallLog(
+        peerId: String,
+        callType: CallType,
+        status: String,
+        durationSec: Int,
+        isOutgoing: Boolean,
+    ): AppResult<Unit> {
+        val me = profiles.currentUserId ?: return AppResult.Error("Not signed in", 401)
+        val callerId = if (isOutgoing) me else peerId
+        val calleeId = if (isOutgoing) peerId else me
+        val body = JSONObject()
+            .put("caller_id", callerId)
+            .put("callee_id", calleeId)
+            .put("call_type", callType.wireValue)
+            .put("status", status)
+            .put("duration_sec", durationSec.coerceAtLeast(0))
+        return when (val r = http.restPost("call_logs", body)) {
+            is AppResult.Error -> r
+            is AppResult.Success -> AppResult.Success(Unit)
+        }
+    }
+
+    suspend fun fetchCallLogs(): AppResult<List<CallLogEntry>> {
+        val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        val enc = SupabaseConfig.encodeQuery(me)
+        val q = "or=(caller_id.eq.$enc,callee_id.eq.$enc)&select=*&order=started_at.desc&limit=40"
+        return when (val res = http.restGetArray("call_logs", q)) {
+            is AppResult.Error -> res
+            is AppResult.Success -> {
+                val peerIds = mutableSetOf<String>()
+                val raw = mutableListOf<CallLogEntry>()
+                for (i in 0 until res.data.length()) {
+                    val o = res.data.getJSONObject(i)
+                    val callerId = o.optAnyString("caller_id")
+                    val calleeId = o.optAnyString("callee_id")
+                    val peerId = if (callerId == me) calleeId else callerId
+                    if (peerId.isNotBlank()) peerIds.add(peerId)
+                    raw.add(
+                        CallLogEntry(
+                            id = o.optAnyString("id"),
+                            callerId = callerId,
+                            calleeId = calleeId,
+                            callType = CallType.fromWire(o.optNullableString("call_type")),
+                            status = o.optAnyString("status").ifBlank { "ended" },
+                            durationSec = o.optAnyInt("duration_sec"),
+                            startedAt = o.optAnyString("started_at", "created_at"),
+                        )
+                    )
+                }
+                val profMap = profiles.getProfilesByIds(peerIds)
+                AppResult.Success(raw.map { entry ->
+                    val pid = if (entry.callerId == me) entry.calleeId else entry.callerId
+                    entry.copy(peer = profMap[pid])
+                })
+            }
+        }
     }
 
     // ── Channels & Roles ────────────────────────────────────────────────────────
@@ -503,8 +673,10 @@ class MessagingChannelRepository(
             mediaUrl = url,
             mediaType = SocialRepository.parseMediaType(obj.optAnyString("media_type"), url),
             replyToId = obj.optNullableString("reply_to_id"),
+            forwardedFromId = obj.optNullableString("forwarded_from_id"),
             isEdited = obj.optAnyBool("is_edited"),
             isDeleted = obj.optAnyBool("is_deleted"),
+            isPinned = obj.optAnyBool("is_pinned"),
             isRead = obj.optAnyBool("is_read", "read"),
             durationSec = obj.optAnyInt("duration_sec", "duration"),
             createdAt = obj.optAnyString("created_at"),
@@ -523,7 +695,9 @@ class MessagingChannelRepository(
         "comment" -> NotificationKind.COMMENT
         "follow" -> NotificationKind.FOLLOW
         "channel" -> NotificationKind.CHANNEL
-        "call", "voice_call" -> NotificationKind.CALL
+        "call", "voice_call", "video_call" -> NotificationKind.CALL
+        "verification" -> NotificationKind.VERIFICATION
+        "system", "announcement" -> NotificationKind.SYSTEM
         else -> NotificationKind.MESSAGE
     }
 }

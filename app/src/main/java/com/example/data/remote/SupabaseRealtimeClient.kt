@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.example.domain.CallType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,12 +38,18 @@ data class IncomingCallSignal(
     val callerName: String,
     val callerAvatarUrl: String?,
     val action: String, // "invite", "accept", "reject", "hangup"
+    val callType: CallType = CallType.VOICE,
+)
+
+data class TypingEvent(
+    val conversationId: String,
+    val userId: String,
+    val isTyping: Boolean,
 )
 
 /**
  * Supabase Realtime client over OkHttp WebSocket speaking the Phoenix v1 protocol.
- * Fixes call-broadcast delivery by joining target topics prior to sending, refreshes
- * access tokens across active channels, and uses bounded exponential backoff on reconnect.
+ * Supports Postgres changes, voice/video call signaling, and typing indicators.
  */
 class SupabaseRealtimeClient(
     private val okHttp: OkHttpClient,
@@ -67,6 +74,9 @@ class SupabaseRealtimeClient(
 
     private val _callSignals = MutableSharedFlow<IncomingCallSignal>(extraBufferCapacity = 16)
     val callSignals: SharedFlow<IncomingCallSignal> = _callSignals.asSharedFlow()
+
+    private val _typingEvents = MutableSharedFlow<TypingEvent>(extraBufferCapacity = 32)
+    val typingEvents: SharedFlow<TypingEvent> = _typingEvents.asSharedFlow()
 
     private var activeUserId: String? = null
 
@@ -102,6 +112,34 @@ class SupabaseRealtimeClient(
         }
     }
 
+    fun subscribeTyping(conversationId: String) {
+        val topic = "realtime:typing:$conversationId"
+        if (!joinedTopics.contains(topic)) {
+            joinBroadcastTopic(topic)
+        }
+    }
+
+    fun sendTypingBroadcast(conversationId: String, userId: String, isTyping: Boolean) {
+        val topic = "realtime:typing:$conversationId"
+        val body = JSONObject()
+            .put("conversation_id", conversationId)
+            .put("user_id", userId)
+            .put("is_typing", isTyping)
+        val frame = JSONObject()
+            .put("topic", topic)
+            .put("event", "broadcast")
+            .put("payload", JSONObject().put("type", "broadcast").put("event", "typing").put("payload", body))
+            .put("ref", refCounter.getAndIncrement().toString())
+        if (joinedTopics.contains(topic)) {
+            webSocket?.send(frame.toString())
+        } else {
+            val queue = pendingBroadcasts.computeIfAbsent(topic) { ConcurrentLinkedQueue() }
+            while (queue.size >= 4) queue.poll()
+            queue.add(frame)
+            joinBroadcastTopic(topic)
+        }
+    }
+
     private fun openSocket() {
         webSocket?.cancel()
         joinedTopics.clear()
@@ -112,7 +150,7 @@ class SupabaseRealtimeClient(
                 _connected.value = true
                 startHeartbeat()
                 joinPostgresTopic("realtime:sumergram_db")
-                activeUserId?.let { joinCallTopic("realtime:calls:$it") }
+                activeUserId?.let { joinBroadcastTopic("realtime:calls:$it") }
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -166,6 +204,7 @@ class SupabaseRealtimeClient(
             .put(changeConfig("chat_messages"))
             .put(changeConfig("channel_messages"))
             .put(changeConfig("notifications"))
+            .put(changeConfig("app_config"))
         val payload = JSONObject()
             .put("config", JSONObject().put("postgres_changes", changes))
         accessTokenProvider()?.let { payload.put("access_token", it) }
@@ -178,7 +217,7 @@ class SupabaseRealtimeClient(
             .put("schema", "public")
             .put("table", table)
 
-    private fun joinCallTopic(topic: String) {
+    private fun joinBroadcastTopic(topic: String) {
         val payload = JSONObject()
             .put("config", JSONObject().put("broadcast", JSONObject().put("self", false)))
         accessTokenProvider()?.let { payload.put("access_token", it) }
@@ -203,6 +242,7 @@ class SupabaseRealtimeClient(
             .put("caller_name", signal.callerName)
             .put("caller_avatar_url", signal.callerAvatarUrl ?: "")
             .put("action", signal.action)
+            .put("call_type", signal.callType.wireValue)
         val frame = JSONObject()
             .put("topic", topic)
             .put("event", "broadcast")
@@ -215,7 +255,7 @@ class SupabaseRealtimeClient(
             val queue = pendingBroadcasts.computeIfAbsent(topic) { ConcurrentLinkedQueue() }
             while (queue.size >= 10) queue.poll()
             queue.add(frame)
-            joinCallTopic(topic)
+            joinBroadcastTopic(topic)
         }
     }
 
@@ -246,18 +286,35 @@ class SupabaseRealtimeClient(
                 }
             }
             "broadcast" -> {
-                if (payload.optString("event") == "voice_call") {
-                    val body = payload.optJSONObject("payload") ?: return
-                    _callSignals.tryEmit(
-                        IncomingCallSignal(
-                            callId = body.optString("call_id"),
-                            roomName = body.optString("room_name"),
-                            callerId = body.optString("caller_id"),
-                            callerName = body.optString("caller_name"),
-                            callerAvatarUrl = body.optNullableString("caller_avatar_url"),
-                            action = body.optString("action"),
+                val bcEvent = payload.optString("event")
+                val body = payload.optJSONObject("payload") ?: return
+                when (bcEvent) {
+                    "voice_call" -> {
+                        _callSignals.tryEmit(
+                            IncomingCallSignal(
+                                callId = body.optString("call_id"),
+                                roomName = body.optString("room_name"),
+                                callerId = body.optString("caller_id"),
+                                callerName = body.optString("caller_name"),
+                                callerAvatarUrl = body.optNullableString("caller_avatar_url"),
+                                action = body.optString("action"),
+                                callType = CallType.fromWire(body.optString("call_type")),
+                            )
                         )
-                    )
+                    }
+                    "typing" -> {
+                        val cid = body.optString("conversation_id")
+                        val uid = body.optString("user_id")
+                        if (cid.isNotBlank() && uid.isNotBlank()) {
+                            _typingEvents.tryEmit(
+                                TypingEvent(
+                                    conversationId = cid,
+                                    userId = uid,
+                                    isTyping = body.optBoolean("is_typing", false),
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }

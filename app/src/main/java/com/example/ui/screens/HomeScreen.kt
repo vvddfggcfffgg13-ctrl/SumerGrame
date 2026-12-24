@@ -26,12 +26,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,6 +73,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
@@ -85,6 +90,9 @@ import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassShimmerBox
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.NameWithBadge
+import com.example.ui.components.RichSocialText
+import com.example.ui.components.SGStatusPill
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
 import com.example.ui.theme.bidiLtr
@@ -100,23 +108,28 @@ fun HomeScreen(
     comments: List<Comment>,
     commentsLoading: Boolean,
     blockedIds: Set<String>,
+    hiddenWords: List<String> = emptyList(),
+    announcementBanner: String = "",
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenCreateStory: () -> Unit,
     onOpenStory: (Story) -> Unit,
+    onOpenUserProfile: (Profile) -> Unit = {},
     onLikePost: (Post) -> Unit,
     onSavePost: (Post) -> Unit,
     onOpenComments: (Post) -> Unit,
     onAddComment: (String, String) -> Unit,
+    onDeleteComment: (Comment) -> Unit = {},
     onBlockUser: (String) -> Unit,
     onReportPost: (String, String) -> Unit,
     onEditPost: (Post, String) -> Unit = { _, _ -> },
     onDeletePost: (Post) -> Unit = {},
+    onTogglePinPost: (Post) -> Unit = {},
     onNavigateExplore: () -> Unit,
     externalCommentPost: Post? = null,
     onExternalCommentHandled: () -> Unit = {},
-    contentBottomPadding: androidx.compose.ui.unit.Dp = 100.dp,
+    contentBottomPadding: Dp = 100.dp,
 ) {
     val glass = SumerTheme.glass
     val listState = rememberLazyListState()
@@ -144,8 +157,15 @@ fun HomeScreen(
         }
     }
 
-    val visiblePosts = remember(feedState.posts, blockedIds) {
-        feedState.posts.filterNot { it.authorId in blockedIds }
+    val visiblePosts = remember(feedState.posts, blockedIds, hiddenWords) {
+        feedState.posts
+            .filterNot { it.authorId in blockedIds }
+            .filterNot { post ->
+                hiddenWords.isNotEmpty() && hiddenWords.any { w ->
+                    w.isNotBlank() && post.content.contains(w, ignoreCase = true)
+                }
+            }
+            .sortedByDescending { it.isPinned }
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
@@ -190,6 +210,27 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                if (announcementBanner.isNotBlank()) {
+                    item(key = "announcement_banner") {
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
+                            elevated = true,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SGStatusPill(text = stringResource(R.string.announcement_label), color = glass.accent)
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = announcementBanner,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = glass.textPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Stories Strip
                 item(key = "stories_strip") {
                     StoriesStrip(
@@ -242,6 +283,7 @@ fun HomeScreen(
                         PostFeedCard(
                             post = post,
                             isOwnPost = post.authorId == myProfile?.id,
+                            onAuthorClick = { post.author?.let(onOpenUserProfile) },
                             onLike = { onLikePost(post) },
                             onSave = { onSavePost(post) },
                             onComment = {
@@ -252,6 +294,7 @@ fun HomeScreen(
                             onBlock = { onBlockUser(post.authorId) },
                             onEdit = { editTargetPost = post },
                             onDelete = { onDeletePost(post) },
+                            onTogglePin = { onTogglePinPost(post) },
                             modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
                         )
                     }
@@ -292,21 +335,46 @@ fun HomeScreen(
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
                 } else {
-                    comments.take(30).forEach { c ->
-                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            LiquidAvatar(c.author?.avatarUrl, c.author?.displayName ?: "U", size = 34.dp)
+                    comments.take(40).forEach { c ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LiquidAvatar(
+                                imageUrl = c.author?.avatarUrl,
+                                displayName = c.author?.displayName ?: "U",
+                                size = 34.dp,
+                            )
                             Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = c.author?.displayName ?: "User",
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { c.author?.let { commentSheetPost = null; onOpenUserProfile(it) } },
+                            ) {
+                                NameWithBadge(
+                                    name = c.author?.displayName ?: "User",
+                                    isVerified = c.author?.isVerified == true,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = glass.textPrimary,
+                                    badgeSize = 13.dp,
                                 )
-                                Text(
+                                RichSocialText(
                                     text = c.content,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = glass.textSecondary,
                                 )
+                            }
+                            if (c.authorId == myProfile?.id || post.authorId == myProfile?.id || myProfile?.isDeveloper == true) {
+                                IconButton(
+                                    onClick = { onDeleteComment(c) },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = stringResource(R.string.action_delete),
+                                        tint = glass.textTertiary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -490,53 +558,78 @@ fun PostFeedCard(
     onBlock: () -> Unit,
     modifier: Modifier = Modifier,
     isOwnPost: Boolean = false,
+    onAuthorClick: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onTogglePin: (() -> Unit)? = null,
 ) {
     val glass = SumerTheme.glass
     val context = LocalContext.current
     val shareViaLabel = stringResource(R.string.share_via_label)
     var menuExpanded by remember { mutableStateOf(false) }
     val likeScale by animateFloatAsState(
-        targetValue = if (post.isLiked) 1.18f else 1f,
+        targetValue = if (post.isLiked && !SumerTheme.reduceMotion) 1.18f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "like_scale",
     )
+    val mediaList = remember(post.id, post.mediaUrl, post.mediaUrls) { post.allMediaUrls }
+    val targetRatio = if (post.aspectRatio in 0.5f..2.2f) post.aspectRatio else 4f / 5f
 
     GlassCard(
         modifier = modifier,
         contentPadding = PaddingValues(14.dp),
     ) {
+        if (post.isPinned) {
+            Row(
+                modifier = Modifier.padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.PushPin, contentDescription = null, tint = glass.accent, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.post_pinned_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = glass.accent,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
         // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LiquidAvatar(
-                imageUrl = post.author?.avatarUrl,
-                displayName = post.author?.displayName ?: "User",
-                size = 40.dp,
-                showOnlineDot = post.author?.isOnline == true,
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = post.author?.displayName ?: "SumerGram User",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = glass.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (onAuthorClick != null) Modifier.clickable(onClick = onAuthorClick) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LiquidAvatar(
+                    imageUrl = post.author?.avatarUrl,
+                    displayName = post.author?.displayName ?: "User",
+                    size = 40.dp,
+                    showOnlineDot = post.author?.isOnline == true,
                 )
-                Text(
-                    text = bidiLtr("@${post.author?.username ?: "member"}"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = glass.textSecondary,
-                    maxLines = 1,
-                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    NameWithBadge(
+                        name = post.author?.displayName ?: "SumerGram User",
+                        isVerified = post.author?.isVerified == true,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        badgeSize = 15.dp,
+                    )
+                    Text(
+                        text = bidiLtr("@${post.author?.username ?: "member"}"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = glass.textSecondary,
+                        maxLines = 1,
+                    )
+                }
             }
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.MoreHoriz, contentDescription = "More options", tint = glass.textSecondary)
                 }
                 DropdownMenu(
@@ -545,6 +638,17 @@ fun PostFeedCard(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     if (isOwnPost) {
+                        if (onTogglePin != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (post.isPinned) stringResource(R.string.post_unpin_label) else stringResource(R.string.post_pin_label),
+                                        color = glass.textPrimary,
+                                    )
+                                },
+                                onClick = { menuExpanded = false; onTogglePin() },
+                            )
+                        }
                         if (onEdit != null) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_edit), color = glass.textPrimary) },
@@ -571,29 +675,83 @@ fun PostFeedCard(
             }
         }
 
-        // Media
-        if (!post.mediaUrl.isNullOrBlank()) {
+        // Media / Carousel
+        if (mediaList.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             if (post.mediaType == MediaType.VIDEO) {
-                Media3VideoPlayer(videoUrl = post.mediaUrl, aspectRatio = 4f / 5f)
-            } else {
+                Media3VideoPlayer(videoUrl = mediaList.first(), aspectRatio = targetRatio)
+            } else if (mediaList.size == 1) {
                 AsyncImage(
-                    model = post.mediaUrl,
+                    model = mediaList.first(),
                     contentDescription = post.content.ifBlank { "Post image" },
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(4f / 5f)
+                        .aspectRatio(targetRatio)
                         .clip(RoundedCornerShape(18.dp))
                         .background(glass.canvas),
                 )
+            } else {
+                val pagerState = rememberPagerState(pageCount = { mediaList.size })
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(targetRatio)
+                            .clip(RoundedCornerShape(18.dp)),
+                    ) { page ->
+                        AsyncImage(
+                            model = mediaList[page],
+                            contentDescription = "Post image ${page + 1}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().background(glass.canvas),
+                        )
+                    }
+                    // Page pill counter
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.56f))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = "${pagerState.currentPage + 1}/${mediaList.size}",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = Color.White,
+                        )
+                    }
+                    // Dot indicator
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 10.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.35f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(mediaList.size) { idx ->
+                            val selected = pagerState.currentPage == idx
+                            Box(
+                                modifier = Modifier
+                                    .size(if (selected) 7.dp else 5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) Color.White else Color.White.copy(alpha = 0.45f)),
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // Caption
+        // Caption with @mentions and #hashtags highlighted
         if (post.content.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
-            Text(
+            RichSocialText(
                 text = post.content,
                 style = MaterialTheme.typography.bodyLarge,
                 color = glass.textPrimary,
@@ -607,7 +765,7 @@ fun PostFeedCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onLike, modifier = Modifier.scale(likeScale).testTag("post_like_${post.id}")) {
+            IconButton(onClick = onLike, modifier = Modifier.size(48.dp).scale(likeScale).testTag("post_like_${post.id}")) {
                 Icon(
                     imageVector = if (post.isLiked) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
                     contentDescription = stringResource(R.string.action_like),
@@ -616,9 +774,9 @@ fun PostFeedCard(
             }
             if (post.likesCount > 0) {
                 Text("${post.likesCount}", style = MaterialTheme.typography.labelMedium.tabular(), color = glass.textSecondary)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(4.dp))
             }
-            IconButton(onClick = onComment, modifier = Modifier.testTag("post_comment_${post.id}")) {
+            IconButton(onClick = onComment, modifier = Modifier.size(48.dp).testTag("post_comment_${post.id}")) {
                 Icon(
                     imageVector = Icons.Outlined.ChatBubbleOutline,
                     contentDescription = stringResource(R.string.action_comment),
@@ -627,9 +785,10 @@ fun PostFeedCard(
             }
             if (post.commentsCount > 0) {
                 Text("${post.commentsCount}", style = MaterialTheme.typography.labelMedium.tabular(), color = glass.textSecondary)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(4.dp))
             }
             IconButton(
+                modifier = Modifier.size(48.dp),
                 onClick = {
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -648,7 +807,7 @@ fun PostFeedCard(
                 )
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onSave, modifier = Modifier.testTag("post_save_${post.id}")) {
+            IconButton(onClick = onSave, modifier = Modifier.size(48.dp).testTag("post_save_${post.id}")) {
                 Icon(
                     imageVector = if (post.isSaved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
                     contentDescription = stringResource(R.string.action_save),

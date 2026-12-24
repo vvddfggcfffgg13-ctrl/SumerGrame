@@ -97,6 +97,7 @@ fun AuthScreen(
     var confirmError by remember { mutableStateOf<String?>(null) }
 
     val errInvalidEmail = stringResource(R.string.auth_error_invalid_email)
+    val errIdentifierEmpty = stringResource(R.string.auth_error_identifier_empty)
     val errShortPassword = stringResource(R.string.auth_error_short_password)
     val errPasswordMismatch = stringResource(R.string.auth_error_password_mismatch)
     val errDisplayName = stringResource(R.string.auth_error_display_name)
@@ -194,10 +195,16 @@ fun AuthScreen(
                     GlassTextField(
                         value = email,
                         onValueChange = { email = it; emailError = null },
-                        label = stringResource(R.string.auth_email),
-                        leadingIcon = Icons.Outlined.Email,
+                        label = if (currentMode == MinimalAuthMode.LOGIN) {
+                            stringResource(R.string.auth_email_or_username)
+                        } else {
+                            stringResource(R.string.auth_email)
+                        },
+                        leadingIcon = if (currentMode == MinimalAuthMode.LOGIN) Icons.Outlined.Person else Icons.Outlined.Email,
                         errorText = emailError,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (currentMode == MinimalAuthMode.LOGIN) KeyboardType.Text else KeyboardType.Email
+                        ),
                         testTag = "auth_email_input",
                     )
 
@@ -262,18 +269,22 @@ fun AuthScreen(
                         },
                         loading = state.isLoading,
                         onClick = {
-                            val cleanEmail = email.trim().lowercase()
-                            if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-                                emailError = errInvalidEmail
-                                return@GlassPrimaryButton
-                            }
+                            val cleanIdentifier = email.trim().lowercase()
                             if (currentMode == MinimalAuthMode.LOGIN) {
+                                if (cleanIdentifier.isEmpty()) {
+                                    emailError = errIdentifierEmpty
+                                    return@GlassPrimaryButton
+                                }
                                 if (password.length < 6) {
                                     passwordError = errShortPassword
                                     return@GlassPrimaryButton
                                 }
-                                onSignIn(cleanEmail, password)
+                                onSignIn(cleanIdentifier, password)
                             } else {
+                                if (!cleanIdentifier.contains("@") || !cleanIdentifier.contains(".")) {
+                                    emailError = errInvalidEmail
+                                    return@GlassPrimaryButton
+                                }
                                 if (displayName.trim().isEmpty()) {
                                     displayNameError = errDisplayName
                                     return@GlassPrimaryButton
@@ -291,7 +302,7 @@ fun AuthScreen(
                                     confirmError = errPasswordMismatch
                                     return@GlassPrimaryButton
                                 }
-                                onSignUp(cleanEmail, password, cleanUser, displayName.trim())
+                                onSignUp(cleanIdentifier, password, cleanUser, displayName.trim())
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MessagingViewModel(private val container: AppContainer) : ViewModel() {
     private val _conversations = MutableStateFlow<List<Conversation>>(emptyList())
@@ -52,11 +53,17 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
     private val _editTarget = MutableStateFlow<ChatMessage?>(null)
     val editTarget: StateFlow<ChatMessage?> = _editTarget.asStateFlow()
 
+    private val _peerTyping = MutableStateFlow(false)
+    val peerTyping: StateFlow<Boolean> = _peerTyping.asStateFlow()
+
     private val _isRecordingVoice = MutableStateFlow(false)
     val isRecordingVoice: StateFlow<Boolean> = _isRecordingVoice.asStateFlow()
 
     private val _recordingSeconds = MutableStateFlow(0)
     val recordingSeconds: StateFlow<Int> = _recordingSeconds.asStateFlow()
+
+    private val _pendingVoicePreview = MutableStateFlow<Pair<File, Int>?>(null)
+    val pendingVoicePreview: StateFlow<Pair<File, Int>?> = _pendingVoicePreview.asStateFlow()
 
     val recorderAmplitude: StateFlow<Float> = container.voiceRecorder.amplitude
 
@@ -70,6 +77,8 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var recordJob: Job? = null
+    private var typingClearJob: Job? = null
+    private var lastTypingSentMs: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -83,13 +92,27 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
                             refreshInbox()
                         }
                     }
-                    "conversations" -> {
-                        refreshInbox()
-                    }
+                    "conversations" -> refreshInbox()
                     "channel_messages" -> {
                         val active = _activeChannel.value
                         if (active != null && evt.record.optString("channel_id") == active.id) {
                             refreshActiveChannel(active.id)
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            container.realtimeClient.typingEvents.collect { evt ->
+                val active = _activeConversation.value ?: return@collect
+                val me = container.authProfileRepo.currentUserId
+                if (evt.conversationId == active.id && evt.userId != me) {
+                    _peerTyping.value = evt.isTyping
+                    typingClearJob?.cancel()
+                    if (evt.isTyping) {
+                        typingClearJob = viewModelScope.launch {
+                            delay(4000L)
+                            _peerTyping.value = false
                         }
                     }
                 }
@@ -105,9 +128,7 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
             val chanRes = container.messagingRepo.fetchChannels()
             if (convRes is AppResult.Success) _conversations.value = convRes.data
             if (chanRes is AppResult.Success) _channels.value = chanRes.data
-            if (convRes is AppResult.Error && chanRes is AppResult.Error) {
-                _error.value = convRes.message
-            }
+            if (convRes is AppResult.Error && chanRes is AppResult.Error) _error.value = convRes.message
             _loading.value = false
         }
     }
@@ -116,6 +137,9 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         _activeConversation.value = conversation
         _replyTarget.value = null
         _editTarget.value = null
+        _peerTyping.value = false
+        discardPendingVoicePreview()
+        container.realtimeClient.subscribeTyping(conversation.id)
         refreshActiveChat(conversation.id)
     }
 
@@ -134,8 +158,55 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
 
     fun closeConversation() {
         cancelVoiceRecording()
+        discardPendingVoicePreview()
         _activeConversation.value = null
         _chatMessages.value = emptyList()
+        _peerTyping.value = false
+    }
+
+    fun notifyTyping(isTyping: Boolean) {
+        val conv = _activeConversation.value ?: return
+        val me = container.authProfileRepo.currentUserId ?: return
+        val now = System.currentTimeMillis()
+        if (isTyping && now - lastTypingSentMs < 1500L) return
+        lastTypingSentMs = now
+        container.realtimeClient.sendTypingBroadcast(conv.id, me, isTyping)
+    }
+
+    fun toggleConversationFlag(conversation: Conversation, flag: String) {
+        val current = when (flag) {
+            "pinned" -> conversation.isPinned
+            "archived" -> conversation.isArchived
+            "muted" -> conversation.isMuted
+            else -> false
+        }
+        val next = !current
+        _conversations.value = _conversations.value.map {
+            if (it.id == conversation.id) {
+                when (flag) {
+                    "pinned" -> it.copy(isPinned = next)
+                    "archived" -> it.copy(isArchived = next)
+                    "muted" -> it.copy(isMuted = next)
+                    else -> it
+                }
+            } else it
+        }.sortedWith(compareByDescending<Conversation> { it.isPinned }.thenByDescending { it.lastMessageAt })
+
+        viewModelScope.launch {
+            val res = container.messagingRepo.updateConversationFlag(conversation.id, flag, next)
+            if (res is AppResult.Error) refreshInbox()
+        }
+    }
+
+    fun deleteConversation(conversation: Conversation) {
+        _conversations.value = _conversations.value.filterNot { it.id == conversation.id }
+        viewModelScope.launch {
+            val res = container.messagingRepo.deleteConversation(conversation.id)
+            if (res is AppResult.Error) {
+                _error.value = res.message
+                refreshInbox()
+            }
+        }
     }
 
     private fun refreshActiveChat(conversationId: String) {
@@ -161,9 +232,7 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
 
     fun recordRecentEmoji(emoji: String) {
         if (emoji.isBlank()) return
-        viewModelScope.launch {
-            container.preferences.recordRecentEmoji(emoji)
-        }
+        viewModelScope.launch { container.preferences.recordRecentEmoji(emoji) }
     }
 
     fun setReplyTarget(msg: ChatMessage?) {
@@ -179,6 +248,7 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
     fun sendOrEditText(text: String) {
         val conv = _activeConversation.value ?: return
         if (text.isBlank()) return
+        notifyTyping(false)
         val editing = _editTarget.value
         val replying = _replyTarget.value
         viewModelScope.launch {
@@ -204,6 +274,59 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun forwardMessage(message: ChatMessage, targetConversation: Conversation) {
+        viewModelScope.launch {
+            val res = container.messagingRepo.sendTextMessage(
+                conversationId = targetConversation.id,
+                text = message.content,
+                forwardedFromId = message.id,
+            )
+            if (res is AppResult.Success) {
+                updateConversationPreview(targetConversation.id, message.content)
+            } else if (res is AppResult.Error) {
+                _error.value = res.message
+            }
+        }
+    }
+
+    fun toggleMessageReaction(message: ChatMessage, emoji: String) {
+        val already = emoji in message.myReactions
+        val nextCounts = message.reactions.toMutableMap()
+        val nextMine = message.myReactions.toMutableSet()
+        if (already) {
+            nextMine.remove(emoji)
+            val c = (nextCounts[emoji] ?: 1) - 1
+            if (c <= 0) nextCounts.remove(emoji) else nextCounts[emoji] = c
+        } else {
+            nextMine.add(emoji)
+            nextCounts[emoji] = (nextCounts[emoji] ?: 0) + 1
+        }
+        _chatMessages.value = _chatMessages.value.map {
+            if (it.id == message.id) it.copy(reactions = nextCounts, myReactions = nextMine) else it
+        }
+        viewModelScope.launch {
+            val res = container.messagingRepo.toggleMessageReaction(message.id, emoji, already)
+            if (res is AppResult.Error) {
+                _activeConversation.value?.let { refreshActiveChat(it.id) }
+            }
+        }
+    }
+
+    fun togglePinChatMessage(message: ChatMessage) {
+        val next = !message.isPinned
+        _chatMessages.value = _chatMessages.value.map {
+            if (it.id == message.id) it.copy(isPinned = next) else it
+        }
+        viewModelScope.launch {
+            val res = container.messagingRepo.togglePinMessage(message.id, next)
+            if (res is AppResult.Error) {
+                _chatMessages.value = _chatMessages.value.map {
+                    if (it.id == message.id) message else it
+                }
+            }
+        }
+    }
+
     private fun updateConversationPreview(conversationId: String, preview: String) {
         _conversations.value = _conversations.value.map {
             if (it.id == conversationId) it.copy(lastMessage = preview.take(120)) else it
@@ -224,18 +347,29 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun deleteMessageForMe(message: ChatMessage) {
+        _chatMessages.value = _chatMessages.value.filterNot { it.id == message.id }
+        viewModelScope.launch {
+            val res = container.messagingRepo.deleteMessageForMe(message.id)
+            if (res is AppResult.Error) _error.value = res.message
+        }
+    }
+
     fun deleteMessage(message: ChatMessage) {
         viewModelScope.launch {
-            when (val res = container.messagingRepo.deleteMessage(message.id)) {
-                is AppResult.Success -> _chatMessages.value = _chatMessages.value.filterNot { it.id == message.id }
+            when (val res = container.messagingRepo.deleteMessageForEveryone(message.id)) {
+                is AppResult.Success -> _chatMessages.value = _chatMessages.value.map {
+                    if (it.id == message.id) it.copy(isDeleted = true, content = "") else it
+                }
                 is AppResult.Error -> _error.value = res.message
             }
         }
     }
 
-    // ── Voice Note Recording ───────────────────────────────────────────────────
+    // ── Voice Note Recording with Preview Before Send ─────────────────────────
 
     fun startVoiceRecording() {
+        discardPendingVoicePreview()
         val file = container.voiceRecorder.startRecording()
         if (file == null) {
             _error.value = "Unable to start microphone recorder."
@@ -256,6 +390,35 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
+    }
+
+    fun stopRecordingForPreview() {
+        recordJob?.cancel()
+        _isRecordingVoice.value = false
+        val recorded = container.voiceRecorder.stopAndReturn() ?: return
+        _pendingVoicePreview.value = recorded
+    }
+
+    fun sendPendingVoicePreview() {
+        val conv = _activeConversation.value ?: return
+        val recorded = _pendingVoicePreview.value ?: return
+        _pendingVoicePreview.value = null
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.sendVoiceFile(conv.id, recorded.first, recorded.second)) {
+                is AppResult.Success -> {
+                    _chatMessages.value = (_chatMessages.value + res.data).distinctBy { it.id }
+                    updateConversationPreview(conv.id, "Voice message (${recorded.second}s)")
+                    _error.value = null
+                }
+                is AppResult.Error -> _error.value = res.message
+            }
+            recorded.first.delete()
+        }
+    }
+
+    fun discardPendingVoicePreview() {
+        _pendingVoicePreview.value?.first?.delete()
+        _pendingVoicePreview.value = null
     }
 
     fun stopAndSendVoiceRecording() {
@@ -300,14 +463,10 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
     private fun refreshActiveChannel(channelId: String) {
         viewModelScope.launch {
             when (val res = container.messagingRepo.fetchChannelMessages(channelId)) {
-                is AppResult.Success -> {
-                    if (_activeChannel.value?.id == channelId) {
-                        _channelMessages.value = res.data.distinctBy { it.id }
-                    }
+                is AppResult.Success -> if (_activeChannel.value?.id == channelId) {
+                    _channelMessages.value = res.data.distinctBy { it.id }
                 }
-                is AppResult.Error -> {
-                    if (_activeChannel.value?.id == channelId) _error.value = res.message
-                }
+                is AppResult.Error -> if (_activeChannel.value?.id == channelId) _error.value = res.message
             }
         }
     }
@@ -315,10 +474,8 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
     fun loadChannelMembers(channelId: String) {
         viewModelScope.launch {
             when (val res = container.messagingRepo.fetchChannelMembers(channelId)) {
-                is AppResult.Success -> {
-                    if (_activeChannel.value?.id == channelId) {
-                        _channelMembers.value = res.data.distinctBy { it.userId }
-                    }
+                is AppResult.Success -> if (_activeChannel.value?.id == channelId) {
+                    _channelMembers.value = res.data.distinctBy { it.userId }
                 }
                 is AppResult.Error -> Unit
             }
@@ -395,6 +552,8 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
 
     fun reset() {
         cancelVoiceRecording()
+        discardPendingVoicePreview()
+        typingClearJob?.cancel()
         _conversations.value = emptyList()
         _channels.value = emptyList()
         _activeConversation.value = null
@@ -404,11 +563,13 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         _channelMembers.value = emptyList()
         _replyTarget.value = null
         _editTarget.value = null
+        _peerTyping.value = false
         _error.value = null
     }
 
     override fun onCleared() {
         super.onCleared()
+        discardPendingVoicePreview()
         container.voiceRecorder.stopAndDiscard()
     }
 }

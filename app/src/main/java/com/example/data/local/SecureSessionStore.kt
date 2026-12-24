@@ -5,6 +5,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.example.domain.AuthSession
+import com.example.domain.SavedAccountMeta
+import org.json.JSONArray
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -12,9 +15,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Stores Supabase session tokens (access/refresh JWTs) encrypted with Android Keystore AES-GCM.
+ * Multi-account encrypted session store backed by Android Keystore AES-GCM.
+ * Each account's access/refresh JWTs are isolated under its userId key.
  * Passwords are never stored locally.
- * Recovers gracefully if the Android Keystore entry is invalidated on device restore/upgrade.
  */
 class SecureSessionStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -82,40 +85,192 @@ class SecureSessionStore(context: Context) {
     }.getOrNull()
 
     fun saveSession(session: AuthSession) {
-        val encAccess = encrypt(session.accessToken) ?: return
-        val encRefresh = encrypt(session.refreshToken) ?: return
-        val encUid = encrypt(session.userId) ?: return
-        val encEmail = encrypt(session.email) ?: return
-        prefs.edit()
-            .putString(KEY_ACCESS, encAccess)
-            .putString(KEY_REFRESH, encRefresh)
-            .putLong(KEY_EXPIRES_AT, session.expiresAtEpochSec)
-            .putString(KEY_USER_ID, encUid)
-            .putString(KEY_EMAIL, encEmail)
-            .apply()
+        saveAccount(
+            session = session,
+            meta = SavedAccountMeta(
+                userId = session.userId,
+                email = session.email,
+                lastActiveAt = System.currentTimeMillis(),
+            ),
+            makeActive = true,
+        )
     }
 
-    fun loadSession(): AuthSession? = runCatching {
-        val access = prefs.getString(KEY_ACCESS, null)?.let(::decrypt) ?: return null
-        val refresh = prefs.getString(KEY_REFRESH, null)?.let(::decrypt) ?: return null
-        val userId = prefs.getString(KEY_USER_ID, null)?.let(::decrypt) ?: return null
-        val email = prefs.getString(KEY_EMAIL, null)?.let(::decrypt).orEmpty()
-        val expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L)
-        if (access.isBlank() || userId.isBlank()) return null
-        AuthSession(
-            accessToken = access,
-            refreshToken = refresh,
-            expiresAtEpochSec = expiresAt,
-            userId = userId,
-            email = email,
+    fun saveAccount(
+        session: AuthSession,
+        meta: SavedAccountMeta? = null,
+        makeActive: Boolean = true,
+    ) {
+        val payload = JSONObject()
+            .put("access", session.accessToken)
+            .put("refresh", session.refreshToken)
+            .put("expiresAt", session.expiresAtEpochSec)
+            .put("userId", session.userId)
+            .put("email", session.email)
+            .toString()
+        val encPayload = encrypt(payload) ?: return
+
+        val existingMetas = loadAccounts().toMutableList()
+        val prev = existingMetas.firstOrNull { it.userId == session.userId }
+        val mergedMeta = SavedAccountMeta(
+            userId = session.userId,
+            email = meta?.email?.takeIf { it.isNotBlank() } ?: prev?.email ?: session.email,
+            username = meta?.username?.takeIf { it.isNotBlank() } ?: prev?.username.orEmpty(),
+            displayName = meta?.displayName?.takeIf { it.isNotBlank() } ?: prev?.displayName.orEmpty(),
+            avatarUrl = meta?.avatarUrl ?: prev?.avatarUrl,
+            lastActiveAt = System.currentTimeMillis(),
         )
-    }.getOrElse {
-        clearSession()
-        null
+        existingMetas.removeAll { it.userId == session.userId }
+        existingMetas.add(0, mergedMeta)
+
+        val editor = prefs.edit()
+            .putString(KEY_SESSION_PREFIX + session.userId, encPayload)
+            .putString(KEY_ACCOUNTS_META, encodeMetas(existingMetas))
+        if (makeActive) {
+            editor.putString(KEY_ACTIVE_UID, session.userId)
+            // Legacy fields kept synced for smooth upgrade compatibility
+            editor.putString(KEY_LEGACY_ACCESS, encrypt(session.accessToken))
+            editor.putString(KEY_LEGACY_REFRESH, encrypt(session.refreshToken))
+            editor.putLong(KEY_LEGACY_EXPIRES_AT, session.expiresAtEpochSec)
+            editor.putString(KEY_LEGACY_USER_ID, encrypt(session.userId))
+            editor.putString(KEY_LEGACY_EMAIL, encrypt(session.email))
+        }
+        editor.apply()
     }
+
+    fun updateAccountMeta(userId: String, username: String, displayName: String, avatarUrl: String?) {
+        val metas = loadAccounts().map { meta ->
+            if (meta.userId == userId) {
+                meta.copy(
+                    username = username,
+                    displayName = displayName,
+                    avatarUrl = avatarUrl,
+                    lastActiveAt = System.currentTimeMillis(),
+                )
+            } else {
+                meta
+            }
+        }
+        prefs.edit().putString(KEY_ACCOUNTS_META, encodeMetas(metas)).apply()
+    }
+
+    fun loadAccounts(): List<SavedAccountMeta> = runCatching {
+        val raw = prefs.getString(KEY_ACCOUNTS_META, null) ?: return emptyList()
+        val decoded = decrypt(raw) ?: return emptyList()
+        val arr = JSONArray(decoded)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val uid = obj.optString("userId")
+                if (uid.isNotBlank() && prefs.contains(KEY_SESSION_PREFIX + uid)) {
+                    add(
+                        SavedAccountMeta(
+                            userId = uid,
+                            email = obj.optString("email"),
+                            username = obj.optString("username"),
+                            displayName = obj.optString("displayName"),
+                            avatarUrl = obj.optString("avatarUrl").takeIf { it.isNotBlank() },
+                            lastActiveAt = obj.optLong("lastActiveAt", 0L),
+                        )
+                    )
+                }
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    fun loadAccountSession(userId: String): AuthSession? = runCatching {
+        val enc = prefs.getString(KEY_SESSION_PREFIX + userId, null) ?: return null
+        val json = JSONObject(decrypt(enc) ?: return null)
+        val access = json.optString("access")
+        val refresh = json.optString("refresh")
+        val uid = json.optString("userId")
+        val email = json.optString("email")
+        val expiresAt = json.optLong("expiresAt", 0L)
+        if (access.isBlank() || uid.isBlank()) null
+        else AuthSession(access, refresh, expiresAt, uid, email)
+    }.getOrNull()
+
+    fun switchAccount(userId: String): AuthSession? {
+        val session = loadAccountSession(userId) ?: return null
+        prefs.edit().putString(KEY_ACTIVE_UID, userId).apply()
+        return session
+    }
+
+    fun removeAccount(userId: String): AuthSession? {
+        val metas = loadAccounts().filterNot { it.userId == userId }
+        val activeUid = prefs.getString(KEY_ACTIVE_UID, null)
+        val editor = prefs.edit()
+            .remove(KEY_SESSION_PREFIX + userId)
+            .putString(KEY_ACCOUNTS_META, encodeMetas(metas))
+        if (activeUid == userId) {
+            val nextUid = metas.firstOrNull()?.userId
+            if (nextUid != null) {
+                editor.putString(KEY_ACTIVE_UID, nextUid)
+            } else {
+                editor.remove(KEY_ACTIVE_UID)
+                editor.remove(KEY_LEGACY_ACCESS)
+                editor.remove(KEY_LEGACY_REFRESH)
+                editor.remove(KEY_LEGACY_EXPIRES_AT)
+                editor.remove(KEY_LEGACY_USER_ID)
+                editor.remove(KEY_LEGACY_EMAIL)
+            }
+        }
+        editor.apply()
+        val newActive = prefs.getString(KEY_ACTIVE_UID, null) ?: return null
+        return loadAccountSession(newActive)
+    }
+
+    fun loadSession(): AuthSession? {
+        val activeUid = prefs.getString(KEY_ACTIVE_UID, null)
+        if (!activeUid.isNullOrBlank()) {
+            loadAccountSession(activeUid)?.let { return it }
+        }
+        // Fallback migration from legacy single-session storage
+        return runCatching {
+            val access = prefs.getString(KEY_LEGACY_ACCESS, null)?.let(::decrypt) ?: return null
+            val refresh = prefs.getString(KEY_LEGACY_REFRESH, null)?.let(::decrypt) ?: return null
+            val userId = prefs.getString(KEY_LEGACY_USER_ID, null)?.let(::decrypt) ?: return null
+            val email = prefs.getString(KEY_LEGACY_EMAIL, null)?.let(::decrypt).orEmpty()
+            val expiresAt = prefs.getLong(KEY_LEGACY_EXPIRES_AT, 0L)
+            if (access.isBlank() || userId.isBlank()) return null
+            val session = AuthSession(access, refresh, expiresAt, userId, email)
+            saveSession(session)
+            session
+        }.getOrElse {
+            clearSession()
+            null
+        }
+    }
+
+    fun activeUserId(): String? = prefs.getString(KEY_ACTIVE_UID, null)
 
     fun clearSession() {
+        val activeUid = prefs.getString(KEY_ACTIVE_UID, null)
+        if (activeUid != null) {
+            removeAccount(activeUid)
+        } else {
+            runCatching { prefs.edit().clear().apply() }
+        }
+    }
+
+    fun clearAll() {
         runCatching { prefs.edit().clear().apply() }
+    }
+
+    private fun encodeMetas(metas: List<SavedAccountMeta>): String {
+        val arr = JSONArray()
+        metas.forEach { m ->
+            arr.put(
+                JSONObject()
+                    .put("userId", m.userId)
+                    .put("email", m.email)
+                    .put("username", m.username)
+                    .put("displayName", m.displayName)
+                    .put("avatarUrl", m.avatarUrl ?: "")
+                    .put("lastActiveAt", m.lastActiveAt)
+            )
+        }
+        return encrypt(arr.toString()).orEmpty()
     }
 
     companion object {
@@ -123,10 +278,13 @@ class SecureSessionStore(context: Context) {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "sumergram_session_aes_key"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val KEY_ACCESS = "enc_access"
-        private const val KEY_REFRESH = "enc_refresh"
-        private const val KEY_EXPIRES_AT = "expires_at"
-        private const val KEY_USER_ID = "enc_uid"
-        private const val KEY_EMAIL = "enc_email"
+        private const val KEY_ACTIVE_UID = "active_uid"
+        private const val KEY_ACCOUNTS_META = "enc_accounts_meta"
+        private const val KEY_SESSION_PREFIX = "enc_session_"
+        private const val KEY_LEGACY_ACCESS = "enc_access"
+        private const val KEY_LEGACY_REFRESH = "enc_refresh"
+        private const val KEY_LEGACY_EXPIRES_AT = "expires_at"
+        private const val KEY_LEGACY_USER_ID = "enc_uid"
+        private const val KEY_LEGACY_EMAIL = "enc_email"
     }
 }

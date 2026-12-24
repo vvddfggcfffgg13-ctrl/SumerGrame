@@ -1,5 +1,7 @@
 package com.example.media
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
 import android.media.MediaRecorder
@@ -51,7 +53,11 @@ import com.example.ui.theme.SumerTheme
 import io.livekit.android.LiveKit
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
+import io.livekit.android.renderer.TextureViewRenderer
 import io.livekit.android.room.Room
+import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.Track
+import io.livekit.android.room.track.VideoTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,6 +70,64 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+
+// ── Android Notification Channels Helper ────────────────────────────────────
+
+object NotificationHelper {
+    const val CHANNEL_MESSAGES = "sg_messages"
+    const val CHANNEL_CALLS = "sg_calls"
+    const val CHANNEL_SOCIAL = "sg_social"
+    const val CHANNEL_SYSTEM = "sg_system"
+
+    fun ensureChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val channels = listOf(
+            NotificationChannel(CHANNEL_MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Direct messages and channel updates"
+            },
+            NotificationChannel(CHANNEL_CALLS, "Voice & Video Calls", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Incoming voice and video calls"
+            },
+            NotificationChannel(CHANNEL_SOCIAL, "Social Activity", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Likes, comments, mentions, and new followers"
+            },
+            NotificationChannel(CHANNEL_SYSTEM, "System & Verification", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Announcements and verification updates"
+            },
+        )
+        channels.forEach { nm.createNotificationChannel(it) }
+    }
+}
+
+// ── Cache Storage Helper ────────────────────────────────────────────────────
+
+object CacheStorageHelper {
+    fun cacheSizeBytes(context: Context): Long {
+        val dir = context.cacheDir ?: return 0L
+        return dirSize(dir)
+    }
+
+    fun formatBytes(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
+        val mb = kb / 1024.0
+        return String.format(Locale.US, "%.1f MB", mb)
+    }
+
+    fun clearCache(context: Context): Long {
+        val dir = context.cacheDir ?: return 0L
+        dir.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+        return cacheSizeBytes(context)
+    }
+
+    private fun dirSize(file: File): Long {
+        if (!file.exists()) return 0L
+        if (file.isFile) return file.length()
+        return file.listFiles()?.sumOf { dirSize(it) } ?: 0L
+    }
+}
 
 // ── Voice Note Recorder (AAC / M4A) ─────────────────────────────────────────
 
@@ -108,9 +172,7 @@ class VoiceNoteRecorder(private val context: Context) {
     fun stopAndReturn(): Pair<File, Int>? {
         val file = outputFile ?: return null
         val durationSec = ((System.currentTimeMillis() - startedAtMs) / 1000L).toInt().coerceAtLeast(1)
-        runCatching {
-            recorder?.stop()
-        }
+        runCatching { recorder?.stop() }
         runCatching { recorder?.release() }
         recorder = null
         outputFile = null
@@ -128,7 +190,7 @@ class VoiceNoteRecorder(private val context: Context) {
     }
 }
 
-// ── LiveKit Audio-Only Voice Call Manager ───────────────────────────────────
+// ── LiveKit Voice & Video Call Manager ──────────────────────────────────────
 
 class LiveKitVoiceManager(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -145,7 +207,19 @@ class LiveKitVoiceManager(private val context: Context) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    suspend fun connectAudioRoom(url: String, token: String): Result<Unit> = runCatching {
+    private val _localVideoTrack = MutableStateFlow<VideoTrack?>(null)
+    val localVideoTrack: StateFlow<VideoTrack?> = _localVideoTrack.asStateFlow()
+
+    private val _remoteVideoTrack = MutableStateFlow<VideoTrack?>(null)
+    val remoteVideoTrack: StateFlow<VideoTrack?> = _remoteVideoTrack.asStateFlow()
+
+    val currentRoom: Room?
+        get() = room
+
+    suspend fun connectAudioRoom(url: String, token: String): Result<Unit> =
+        connectRoom(url, token, enableVideo = false)
+
+    suspend fun connectRoom(url: String, token: String, enableVideo: Boolean): Result<Unit> = runCatching {
         disconnect()
         _error.value = null
         val newRoom = LiveKit.create(appContext = context)
@@ -156,15 +230,22 @@ class LiveKitVoiceManager(private val context: Context) {
                     is RoomEvent.Connected -> {
                         _connected.value = true
                         _reconnecting.value = false
+                        refreshVideoTracks(newRoom)
                     }
                     is RoomEvent.Reconnecting -> _reconnecting.value = true
                     is RoomEvent.Reconnected -> _reconnecting.value = false
+                    is RoomEvent.TrackSubscribed,
+                    is RoomEvent.TrackUnsubscribed,
+                    is RoomEvent.TrackPublished,
+                    is RoomEvent.TrackUnpublished -> refreshVideoTracks(newRoom)
                     is RoomEvent.Disconnected -> {
                         _connected.value = false
                         _reconnecting.value = false
+                        _localVideoTrack.value = null
+                        _remoteVideoTrack.value = null
                     }
                     is RoomEvent.FailedToConnect -> {
-                        _error.value = event.error.message ?: "Voice connection failed"
+                        _error.value = event.error.message ?: "Call connection failed"
                         _connected.value = false
                     }
                     else -> Unit
@@ -174,16 +255,40 @@ class LiveKitVoiceManager(private val context: Context) {
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         newRoom.connect(url = url, token = token)
         newRoom.localParticipant.setMicrophoneEnabled(true)
-        newRoom.localParticipant.setCameraEnabled(false)
+        newRoom.localParticipant.setCameraEnabled(enableVideo)
+        setSpeakerEnabled(enableVideo)
+        refreshVideoTracks(newRoom)
         _connected.value = true
     }.onFailure {
-        val msg = it.message ?: "Unable to connect to LiveKit voice room."
+        val msg = it.message ?: "Unable to connect to LiveKit room."
         disconnect()
         _error.value = msg
     }
 
+    private fun refreshVideoTracks(activeRoom: Room) {
+        _localVideoTrack.value = activeRoom.localParticipant
+            .getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+        _remoteVideoTrack.value = activeRoom.remoteParticipants.values
+            .firstNotNullOfOrNull { p -> p.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack }
+    }
+
     suspend fun setMuted(muted: Boolean) {
         runCatching { room?.localParticipant?.setMicrophoneEnabled(!muted) }
+    }
+
+    suspend fun setCameraEnabled(enabled: Boolean) {
+        runCatching {
+            room?.localParticipant?.setCameraEnabled(enabled)
+            room?.let(::refreshVideoTracks)
+        }
+    }
+
+    fun switchCamera() {
+        runCatching {
+            val localTrack = room?.localParticipant
+                ?.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+            localTrack?.switchCamera()
+        }
     }
 
     fun setSpeakerEnabled(enabled: Boolean) {
@@ -196,6 +301,8 @@ class LiveKitVoiceManager(private val context: Context) {
     fun disconnect() {
         eventsJob?.cancel()
         eventsJob = null
+        _localVideoTrack.value = null
+        _remoteVideoTrack.value = null
         runCatching { room?.disconnect() }
         runCatching { room?.release() }
         room = null
@@ -209,6 +316,36 @@ class LiveKitVoiceManager(private val context: Context) {
     }
 }
 
+@Composable
+fun LiveKitVideoRendererView(
+    room: Room?,
+    videoTrack: VideoTrack?,
+    mirror: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    if (room == null || videoTrack == null) {
+        Box(modifier = modifier.background(Color(0xFF101014)))
+        return
+    }
+    AndroidView(
+        factory = { ctx ->
+            TextureViewRenderer(ctx).apply {
+                room.initVideoRenderer(this)
+                setMirror(mirror)
+            }
+        },
+        update = { renderer ->
+            renderer.setMirror(mirror)
+            runCatching { videoTrack.addRenderer(renderer) }
+        },
+        onRelease = { renderer ->
+            runCatching { videoTrack.removeRenderer(renderer) }
+            runCatching { renderer.release() }
+        },
+        modifier = modifier,
+    )
+}
+
 // ── Media3 Video Player Composable ──────────────────────────────────────────
 
 @Composable
@@ -218,21 +355,34 @@ fun Media3VideoPlayer(
     autoPlay: Boolean = true,
     looping: Boolean = true,
     aspectRatio: Float = 4f / 5f,
+    paused: Boolean = false,
+    externalMuted: Boolean? = null,
+    showMuteButton: Boolean = true,
     onBufferingChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     var muted by remember { mutableStateOf(true) }
+    val effectiveMuted = externalMuted ?: muted
+
     val exoPlayer = remember(videoUrl) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(videoUrl))
             repeatMode = if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-            volume = 0f
-            playWhenReady = autoPlay
+            volume = if (effectiveMuted) 0f else 1f
+            playWhenReady = autoPlay && !paused
             prepare()
         }
     }
 
     var hasError by remember(videoUrl) { mutableStateOf(false) }
+
+    LaunchedEffect(paused) {
+        exoPlayer.playWhenReady = autoPlay && !paused
+    }
+
+    LaunchedEffect(effectiveMuted) {
+        exoPlayer.volume = if (effectiveMuted) 0f else 1f
+    }
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
@@ -254,7 +404,7 @@ fun Media3VideoPlayer(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(aspectRatio)
+            .then(if (aspectRatio > 0f) Modifier.aspectRatio(aspectRatio) else Modifier)
             .clip(RoundedCornerShape(16.dp))
             .background(Color.Black),
         contentAlignment = Alignment.Center,
@@ -280,30 +430,32 @@ fun Media3VideoPlayer(
             },
             modifier = Modifier.fillMaxSize(),
         )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(8.dp)
-                .size(48.dp)
-                .clickable {
-                    muted = !muted
-                    exoPlayer.volume = if (muted) 0f else 1f
-                },
-            contentAlignment = Alignment.Center,
-        ) {
+        if (showMuteButton && externalMuted == null) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.6f)),
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .size(48.dp)
+                    .clickable {
+                        muted = !muted
+                        exoPlayer.volume = if (muted) 0f else 1f
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                    contentDescription = if (muted) "Unmute video" else "Mute video",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = if (muted) "Unmute video" else "Mute video",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

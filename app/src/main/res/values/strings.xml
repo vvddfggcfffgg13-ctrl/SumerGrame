@@ -174,4 +174,150 @@
     <string name="diagnostics_subtitle">Live verification of Auth, 14 tables, 4 buckets, Realtime WebSocket, and Edge Functions.</string>
     <string name="error_generic">Unable to complete request. Please try again.</string>
     <string name="status_missing_key">Missing SUPABASE_ANON_KEY in AI Studio Secrets.</string>
+
+    <!-- Auth & Accounts -->
+    <string name="auth_email_or_username">Email or @username</string>
+    <string name="auth_error_identifier_empty">Enter your email or username.</string>
+
+    <!-- Common Actions -->
+    <string name="action_back">Back</string>
+    <string name="action_done">Done</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_forward">Forward</string>
+    <string name="action_archive">Archive</string>
+    <string name="action_unarchive">Unarchive</string>
+    <string name="action_unmute">Unmute</string>
+
+    <!-- Badges, Posts & Stories -->
+    <string name="verified_badge_desc">Verified account</string>
+    <string name="announcement_label">Announcement</string>
+    <string name="post_pinned_label">Pinned post</string>
+    <string name="post_pin_label">Pin post</string>
+    <string name="post_unpin_label">Unpin post</string>
+    <string name="story_privacy_title">Story audience</string>
+    <string name="privacy_public">Public</string>
+    <string name="privacy_followers">Followers</string>
+    <string name="privacy_selected">Selected</string>
+    <string name="privacy_hidden">Hidden list</string>
+    <string name="story_reply_hint">Reply to story…</string>
+    <string name="story_viewers_title">Viewers (%1$d)</string>
+    <string name="story_viewers_empty">No views yet.</string>
+
+    <!-- Media Studio -->
+    <string name="studio_title">SumerGram Studio</string>
+    <string name="studio_mode_post">Post media &amp; carousel</string>
+    <string name="studio_mode_story">Story editor</string>
+    <string name="studio_mode_chat">Chat media</string>
+    <string name="studio_mode_avatar">Profile photo</string>
+    <string name="studio_mode_cover">Profile cover</string>
+    <string name="studio_empty_title">Select photos or video</string>
+    <string name="studio_empty_body">Uses the system Photo Picker with zero extra storage permissions.</string>
+    <string name="studio_pick_photos">Photos</string>
+    <string name="studio_pick_video">Video</string>
+    <string name="studio_edit_photo">Edit photo</string>
+    <string name="studio_edit_video">Edit video</string>
+    <string name="studio_edited_badge">Edited</string>
+    <string name="studio_text_hint">Add overlay text</string>
+    <string name="studio_draw_hint">Draw on photo with finger</string>
+    <string name="studio_trim_range">Trim: %1$ds – %2$ds</string>
+    <string name="create_edit_in_studio">Open in Studio</string>
+
+    <!-- Messenger & Calls -->
+    <string name="chats_search_hint">Search messages…</string>
+    <string name="chats_filter_all">All</string>
+    <string name="chats_filter_unread">Unread</string>
+    <string name="chats_filter_archived">Archived</string>
+    <string name="chat_typing_indicator">Typing…</string>
+    <string name="chat_forwarded_label">Forwarded</string>
+    <string name="chat_delete_for_me">Delete for me</string>
+    <string name="chat_delete_for_everyone">Delete for everyone</string>
+    <string name="call_video_label">Video</string>
+    <string name="call_incoming_video">Incoming video call</string>
+    <string name="call_camera_on">Camera on</string>
+    <string name="call_camera_off">Camera off</string>
+    <string name="call_flip_camera">Flip</string>
+    <string name="call_logs_title">Call history</string>
+    <string name="call_logs_empty">No calls yet.</string>
+
+    <!-- Profile, Verification & App Lock -->
+    <string name="profile_media">Media</string>
+    <string name="profile_change_avatar">Change avatar</string>
+    <string name="profile_change_cover">Change cover</string>
+    <string name="user_suspended_badge">Suspended</string>
+    <string name="blocked_profile_title">User blocked</string>
+    <string name="blocked_profile_body">Unblock this account to view their posts and message them.</string>
+    <string name="verification_title">Verification</string>
+    <string name="verification_subtitle">Request a verified badge reviewed by SumerGram administrators.</string>
+    <string name="verification_already_desc">Your account is officially verified.</string>
+    <string name="verification_verified_label">Verified</string>
+    <string name="verification_request_cta">Request badge</string>
+    <string name="verification_category_label">Category</string>
+    <string name="verification_reason_hint">Why should this account be verified?</string>
+    <string name="verification_url_hint">Reference URL (optional)</string>
+    <string name="verification_submit_cta">Submit request</string>
+    <string name="verification_history_title">Request history</string>
+    <string name="verification_admin_note">Admin note</string>
+    <string name="lock_prompt_title">SumerGram Locked</string>
+    <string name="lock_prompt_subtitle">Authenticate to unlock your messages and account.</string>
+    <string name="lock_unlock_button">Unlock</string>
+    <string name="lock_no_hardware">Biometric or device credential unlock unavailable.</string>
+    <string name="maintenance_title">Under Maintenance</string>
+    <string name="maintenance_default_body">SumerGram is temporarily paused for maintenance. Please try again shortly.</string>
+
+    <!-- Settings Expanded -->
+    <string name="settings_accounts">Accounts</string>
+    <string name="settings_add_account">Add account</string>
+    <string name="settings_font_scale">Text size</string>
+    <string name="settings_reduce_motion">Reduce motion</string>
+    <string name="settings_reduce_transparency">Reduce transparency</string>
+    <string name="settings_security">Security</string>
+    <string name="settings_app_lock">Biometric app lock</string>
+    <string name="settings_change_email">Change email</string>
+    <string name="settings_change_password">Change password</string>
+    <string name="settings_sign_out_others">Sign out other devices</string>
+    <string name="settings_show_last_seen">Show last seen</string>
+    <string name="settings_who_messages">Who can message me</string>
+    <string name="settings_who_comments">Who can comment</string>
+    <string name="settings_hidden_words_hint">Hidden words (comma separated)</string>
+    <string name="settings_no_blocked_users">No blocked users.</string>
+    <string name="notif_cat_messages">Messages</string>
+    <string name="notif_cat_calls">Voice &amp; video calls</string>
+    <string name="notif_cat_social">Likes, comments &amp; follows</string>
+    <string name="notif_cat_system">System &amp; verification</string>
+    <string name="settings_storage">Storage &amp; media</string>
+    <string name="settings_cache_size">Cache size</string>
+    <string name="settings_clear_cache">Clear cache</string>
+    <string name="settings_media_quality">Media quality</string>
+
+    <!-- Developer Admin Dashboard -->
+    <string name="admin_dashboard_title">Developer Console</string>
+    <string name="admin_open_console">Admin Console</string>
+    <string name="admin_role_badge">Authorized Developer</string>
+    <string name="admin_tab_stats">Overview</string>
+    <string name="admin_tab_users">Users</string>
+    <string name="admin_tab_verifications">Verifications</string>
+    <string name="admin_tab_reports">Reports</string>
+    <string name="admin_tab_config">Config</string>
+    <string name="admin_tab_audit">Audit</string>
+    <string name="admin_stat_users">Users</string>
+    <string name="admin_stat_posts">Posts</string>
+    <string name="admin_stat_stories">Stories</string>
+    <string name="admin_stat_messages">Messages</string>
+    <string name="admin_stat_verified">Verified</string>
+    <string name="admin_stat_suspended">Suspended</string>
+    <string name="admin_stat_reports">Open reports</string>
+    <string name="admin_stat_verifications">Pending badges</string>
+    <string name="admin_empty_queue">Nothing pending right now.</string>
+    <string name="admin_approve">Approve</string>
+    <string name="admin_reject">Reject</string>
+    <string name="admin_revoke">Revoke</string>
+    <string name="admin_remove_content">Remove content</string>
+    <string name="admin_dismiss">Dismiss</string>
+    <string name="admin_maintenance_mode">Maintenance mode</string>
+    <string name="admin_stories_enabled">Stories enabled</string>
+    <string name="admin_calls_enabled">Calls enabled</string>
+    <string name="admin_registrations_enabled">Registrations enabled</string>
+    <string name="admin_announcement_hint">Global announcement banner</string>
+    <string name="admin_maintenance_msg_hint">Maintenance message</string>
+    <string name="admin_min_version_hint">Minimum Android version</string>
 </resources>

@@ -1,0 +1,482 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.domain.AdminStats
+import com.example.domain.AppConfig
+import com.example.domain.AuditLogEntry
+import com.example.domain.DiagnosticItem
+import com.example.domain.DiagnosticStatus
+import com.example.domain.Profile
+import com.example.domain.ReportItem
+import com.example.domain.VerificationRequest
+import com.example.domain.VerificationStatus
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.GlassTextField
+import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.NameWithBadge
+import com.example.ui.components.SGStatusPill
+import com.example.ui.components.SumerGlassSpinner
+import com.example.ui.components.SumerTopHeader
+import com.example.ui.theme.SGColors
+import com.example.ui.theme.SumerTheme
+import com.example.ui.theme.bidiLtr
+import com.example.ui.theme.tabular
+
+/**
+ * SumerGram Developer Admin Dashboard.
+ * Strictly gated on backend-verified role == "developer" (UI & server RPCs).
+ */
+@Composable
+fun AdminDashboardScreen(
+    myProfile: Profile?,
+    stats: AdminStats,
+    users: List<Profile>,
+    verifications: List<VerificationRequest>,
+    reports: List<ReportItem>,
+    auditLogs: List<AuditLogEntry>,
+    appConfig: AppConfig,
+    diagnostics: List<DiagnosticItem>,
+    diagnosticsRunning: Boolean,
+    loading: Boolean,
+    statusMessage: String?,
+    onRefresh: () -> Unit,
+    onSearchUsers: (String) -> Unit,
+    onToggleSuspend: (Profile) -> Unit,
+    onToggleVerify: (Profile) -> Unit,
+    onReviewVerification: (VerificationRequest, String, String) -> Unit,
+    onResolveReport: (ReportItem, String) -> Unit,
+    onDeleteReportedTarget: (ReportItem) -> Unit,
+    onSaveAppConfig: (AppConfig) -> Unit,
+    onRunDiagnostics: () -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler { onBack() }
+    // Hard client-side defense-in-depth guard (backend RPCs also enforce developer role).
+    if (myProfile?.isDeveloper != true) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+
+    LaunchedEffect(Unit) { onRefresh() }
+
+    val glass = SumerTheme.glass
+    var activeTab by remember { mutableIntStateOf(0) }
+    val tabs = listOf(
+        stringResource(R.string.admin_tab_stats),
+        stringResource(R.string.admin_tab_users),
+        stringResource(R.string.admin_tab_verifications),
+        stringResource(R.string.admin_tab_reports),
+        stringResource(R.string.admin_tab_config),
+        stringResource(R.string.settings_diagnostics),
+        stringResource(R.string.admin_tab_audit),
+    )
+
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            SumerTopHeader(
+                title = stringResource(R.string.admin_dashboard_title),
+                leading = {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = glass.textPrimary)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = glass.accent)
+                    }
+                },
+            )
+
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(tabs.size) { idx ->
+                    val selected = activeTab == idx
+                    FilterChip(
+                        selected = selected,
+                        onClick = { activeTab = idx },
+                        label = { Text(tabs[idx], style = MaterialTheme.typography.labelMedium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = glass.accent.copy(alpha = 0.22f),
+                            selectedLabelColor = glass.accent,
+                            containerColor = glass.glassFill.copy(alpha = 0.72f),
+                            labelColor = glass.textSecondary,
+                        ),
+                        shape = CircleShape,
+                    )
+                }
+            }
+
+            if (!statusMessage.isNullOrBlank()) {
+                Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    SGStatusPill(text = statusMessage, color = glass.accentSecondary)
+                }
+            }
+
+            if (loading && activeTab != 4 && activeTab != 5) {
+                Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    SumerGlassSpinner(size = 30.dp)
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when (activeTab) {
+                    // Stats
+                    0 -> {
+                        item {
+                            GlassCard(elevated = true) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = glass.accent, modifier = Modifier.size(28.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text(stringResource(R.string.admin_role_badge), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
+                                        Text(bidiLtr("@${myProfile.username}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                StatTile(stringResource(R.string.admin_stat_users), stats.totalUsers, glass.accent, Modifier.weight(1f))
+                                StatTile(stringResource(R.string.admin_stat_posts), stats.totalPosts, glass.accentSecondary, Modifier.weight(1f))
+                            }
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                StatTile(stringResource(R.string.admin_stat_stories), stats.totalStories, glass.online, Modifier.weight(1f))
+                                StatTile(stringResource(R.string.admin_stat_messages), stats.totalMessages, glass.accent, Modifier.weight(1f))
+                            }
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                StatTile(stringResource(R.string.admin_stat_verified), stats.verifiedUsers, SGColors.VerifiedBlue, Modifier.weight(1f))
+                                StatTile(stringResource(R.string.admin_stat_suspended), stats.suspendedUsers, glass.destructive, Modifier.weight(1f))
+                            }
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                StatTile(stringResource(R.string.admin_stat_reports), stats.pendingReports, glass.warning, Modifier.weight(1f))
+                                StatTile(stringResource(R.string.admin_stat_verifications), stats.pendingVerifications, SGColors.VerifiedBlue, Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    // Users Management
+                    1 -> {
+                        item {
+                            var userQuery by remember { mutableStateOf("") }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                GlassTextField(
+                                    value = userQuery,
+                                    onValueChange = { userQuery = it; onSearchUsers(it) },
+                                    label = stringResource(R.string.explore_search_hint),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        items(users, key = { it.id }) { user ->
+                            GlassCard(contentPadding = PaddingValues(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    LiquidAvatar(user.avatarUrl, user.displayName, size = 42.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        NameWithBadge(user.displayName, user.isVerified, badgeSize = 14.dp)
+                                        Text(bidiLtr("@${user.username} · ${user.role.wireValue}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                                        if (user.isSuspended) {
+                                            SGStatusPill(stringResource(R.string.user_suspended_badge), color = glass.destructive)
+                                        }
+                                    }
+                                    IconButton(onClick = { onToggleVerify(user) }, modifier = Modifier.size(48.dp)) {
+                                        Icon(
+                                            Icons.Rounded.Verified,
+                                            contentDescription = "Toggle verify",
+                                            tint = if (user.isVerified) SGColors.VerifiedBlue else glass.textTertiary,
+                                        )
+                                    }
+                                    if (!user.isDeveloper) {
+                                        IconButton(onClick = { onToggleSuspend(user) }, modifier = Modifier.size(48.dp)) {
+                                            Icon(
+                                                Icons.Rounded.Block,
+                                                contentDescription = "Toggle suspend",
+                                                tint = if (user.isSuspended) glass.destructive else glass.textSecondary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Verifications Queue
+                    2 -> {
+                        if (verifications.isEmpty()) {
+                            item { Text(stringResource(R.string.admin_empty_queue), color = glass.textSecondary) }
+                        } else {
+                            items(verifications, key = { it.id }) { req ->
+                                GlassCard(contentPadding = PaddingValues(12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(req.profile?.displayName ?: req.userId.take(8), style = MaterialTheme.typography.titleSmall, color = glass.textPrimary)
+                                            Text(bidiLtr("@${req.profile?.username ?: "user"} · ${req.category}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                                        }
+                                        SGStatusPill(
+                                            text = req.status.wireValue.uppercase(),
+                                            color = when (req.status) {
+                                                VerificationStatus.APPROVED -> glass.online
+                                                VerificationStatus.REJECTED, VerificationStatus.REVOKED -> glass.destructive
+                                                else -> glass.warning
+                                            },
+                                        )
+                                    }
+                                    if (req.reason.isNotBlank()) {
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(req.reason, style = MaterialTheme.typography.bodySmall, color = glass.textPrimary)
+                                    }
+                                    if (!req.referenceUrl.isNullOrBlank()) {
+                                        Text(bidiLtr(req.referenceUrl), style = MaterialTheme.typography.labelSmall, color = glass.accentSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { onReviewVerification(req, "approved", "Verified by developer") }) {
+                                            Text(stringResource(R.string.admin_approve), color = glass.online)
+                                        }
+                                        TextButton(onClick = { onReviewVerification(req, "rejected", "Insufficient proof") }) {
+                                            Text(stringResource(R.string.admin_reject), color = glass.destructive)
+                                        }
+                                        if (req.status == VerificationStatus.APPROVED) {
+                                            TextButton(onClick = { onReviewVerification(req, "revoked", "Revoked by admin") }) {
+                                                Text(stringResource(R.string.admin_revoke), color = glass.warning)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Reports & Moderation
+                    3 -> {
+                        if (reports.isEmpty()) {
+                            item { Text(stringResource(R.string.admin_empty_queue), color = glass.textSecondary) }
+                        } else {
+                            items(reports, key = { it.id }) { report ->
+                                GlassCard(contentPadding = PaddingValues(12.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${report.targetType.uppercase()} · ${report.reason}", style = MaterialTheme.typography.titleSmall, color = glass.textPrimary, modifier = Modifier.weight(1f))
+                                        SGStatusPill(report.status.uppercase(), color = if (report.status == "pending") glass.warning else glass.online)
+                                    }
+                                    if (report.details.isNotBlank()) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(report.details, style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (report.targetType.lowercase() in setOf("post", "story")) {
+                                            TextButton(onClick = { onDeleteReportedTarget(report) }) {
+                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = glass.destructive, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(stringResource(R.string.admin_remove_content), color = glass.destructive)
+                                            }
+                                        }
+                                        TextButton(onClick = { onResolveReport(report, "dismissed") }) {
+                                            Text(stringResource(R.string.admin_dismiss), color = glass.textSecondary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // App Config
+                    4 -> {
+                        item {
+                            var maintenance by remember(appConfig) { mutableStateOf(appConfig.maintenanceMode) }
+                            var maintMsg by remember(appConfig) { mutableStateOf(appConfig.maintenanceMessage) }
+                            var announcement by remember(appConfig) { mutableStateOf(appConfig.announcementBanner) }
+                            var minVer by remember(appConfig) { mutableStateOf(appConfig.minAndroidVersion) }
+                            var storiesOn by remember(appConfig) { mutableStateOf(appConfig.storiesEnabled) }
+                            var callsOn by remember(appConfig) { mutableStateOf(appConfig.callsEnabled) }
+                            var regsOn by remember(appConfig) { mutableStateOf(appConfig.registrationsEnabled) }
+
+                            GlassCard {
+                                ConfigSwitchRow(stringResource(R.string.admin_maintenance_mode), maintenance) { maintenance = it }
+                                ConfigSwitchRow(stringResource(R.string.admin_stories_enabled), storiesOn) { storiesOn = it }
+                                ConfigSwitchRow(stringResource(R.string.admin_calls_enabled), callsOn) { callsOn = it }
+                                ConfigSwitchRow(stringResource(R.string.admin_registrations_enabled), regsOn) { regsOn = it }
+                                Spacer(Modifier.height(10.dp))
+                                GlassTextField(announcement, { announcement = it }, stringResource(R.string.admin_announcement_hint))
+                                Spacer(Modifier.height(10.dp))
+                                GlassTextField(maintMsg, { maintMsg = it }, stringResource(R.string.admin_maintenance_msg_hint))
+                                Spacer(Modifier.height(10.dp))
+                                GlassTextField(minVer, { minVer = it }, stringResource(R.string.admin_min_version_hint))
+                                Spacer(Modifier.height(14.dp))
+                                GlassPrimaryButton(
+                                    text = stringResource(R.string.profile_save_changes),
+                                    onClick = {
+                                        onSaveAppConfig(
+                                            AppConfig(
+                                                maintenanceMode = maintenance,
+                                                maintenanceMessage = maintMsg.trim(),
+                                                minAndroidVersion = minVer.trim().ifBlank { "1.0" },
+                                                announcementBanner = announcement.trim(),
+                                                storiesEnabled = storiesOn,
+                                                callsEnabled = callsOn,
+                                                registrationsEnabled = regsOn,
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                    // Live Diagnostics (developer-only)
+                    5 -> {
+                        item {
+                            GlassCard {
+                                Text(stringResource(R.string.settings_diagnostics), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
+                                Text(stringResource(R.string.diagnostics_subtitle), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                                Spacer(Modifier.height(10.dp))
+                                GlassPrimaryButton(
+                                    text = stringResource(R.string.settings_run_checks),
+                                    loading = diagnosticsRunning,
+                                    onClick = onRunDiagnostics,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    testTag = "admin_run_diagnostics",
+                                )
+                                if (diagnostics.isNotEmpty()) {
+                                    Spacer(Modifier.height(12.dp))
+                                    diagnostics.forEach { item ->
+                                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = when (item.status) {
+                                                    DiagnosticStatus.PASS -> Icons.Rounded.CheckCircle
+                                                    DiagnosticStatus.WARN -> Icons.Rounded.WarningAmber
+                                                    DiagnosticStatus.FAIL -> Icons.Rounded.ErrorOutline
+                                                },
+                                                contentDescription = item.status.name,
+                                                tint = when (item.status) {
+                                                    DiagnosticStatus.PASS -> glass.online
+                                                    DiagnosticStatus.WARN -> glass.warning
+                                                    DiagnosticStatus.FAIL -> glass.destructive
+                                                },
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text("${item.category} · ${item.name}", style = MaterialTheme.typography.labelLarge, color = glass.textPrimary)
+                                                Text(item.detail, style = MaterialTheme.typography.bodySmall, color = glass.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Audit Logs
+                    else -> {
+                        if (auditLogs.isEmpty()) {
+                            item { Text(stringResource(R.string.admin_empty_queue), color = glass.textSecondary) }
+                        } else {
+                            items(auditLogs, key = { it.id }) { entry ->
+                                GlassCard(contentPadding = PaddingValues(12.dp)) {
+                                    Text(entry.action, style = MaterialTheme.typography.labelLarge, color = glass.accentSecondary)
+                                    if (!entry.targetType.isNullOrBlank()) {
+                                        Text("${entry.targetType}: ${entry.targetId.orEmpty()}", style = MaterialTheme.typography.bodySmall, color = glass.textPrimary)
+                                    }
+                                    if (entry.details.isNotBlank()) {
+                                        Text(entry.details, style = MaterialTheme.typography.bodySmall, color = glass.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: Int, tint: Color, modifier: Modifier = Modifier) {
+    val glass = SumerTheme.glass
+    GlassCard(modifier = modifier, contentPadding = PaddingValues(14.dp)) {
+        Text("$value", style = MaterialTheme.typography.headlineMedium.tabular(), fontWeight = FontWeight.Bold, color = tint)
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = glass.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ConfigSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val glass = SumerTheme.glass
+    Row(
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = glass.textPrimary, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = glass.accent),
+        )
+    }
+}

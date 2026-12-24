@@ -9,22 +9,37 @@ import com.example.data.local.UserPreferences
 import com.example.data.remote.IncomingCallSignal
 import com.example.data.remote.SupabaseConfig
 import com.example.data.repository.SignUpOutcome
+import com.example.domain.AppConfig
 import com.example.domain.AppNotification
 import com.example.domain.AppResult
+import com.example.domain.CallLogEntry
 import com.example.domain.CallPhase
+import com.example.domain.CallType
 import com.example.domain.DiagnosticItem
+import com.example.domain.MediaQuality
+import com.example.domain.PrivacyScope
 import com.example.domain.Profile
+import com.example.domain.SavedAccountMeta
+import com.example.domain.StoryPrivacy
+import com.example.domain.UserSettings
+import com.example.domain.VerificationRequest
 import com.example.domain.VoiceCallSession
+import com.example.media.CacheStorageHelper
 import com.example.ui.theme.ThemeMode
+import io.livekit.android.room.Room
+import io.livekit.android.room.track.VideoTrack
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class AuthUiState(
@@ -50,6 +65,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _myProfile = MutableStateFlow<Profile?>(null)
     val myProfile: StateFlow<Profile?> = _myProfile.asStateFlow()
 
+    private val _savedAccounts = MutableStateFlow<List<SavedAccountMeta>>(container.authProfileRepo.getSavedAccounts())
+    val savedAccounts: StateFlow<List<SavedAccountMeta>> = _savedAccounts.asStateFlow()
+
+    private val _appConfig = MutableStateFlow(AppConfig())
+    val appConfig: StateFlow<AppConfig> = _appConfig.asStateFlow()
+
     private val _notifications = MutableStateFlow<List<AppNotification>>(emptyList())
     val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
 
@@ -62,8 +83,26 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _blockedIds = MutableStateFlow<Set<String>>(emptySet())
     val blockedIds: StateFlow<Set<String>> = _blockedIds.asStateFlow()
 
+    private val _blockedProfiles = MutableStateFlow<List<Profile>>(emptyList())
+    val blockedProfiles: StateFlow<List<Profile>> = _blockedProfiles.asStateFlow()
+
+    private val _myVerificationRequests = MutableStateFlow<List<VerificationRequest>>(emptyList())
+    val myVerificationRequests: StateFlow<List<VerificationRequest>> = _myVerificationRequests.asStateFlow()
+
+    private val _callLogs = MutableStateFlow<List<CallLogEntry>>(emptyList())
+    val callLogs: StateFlow<List<CallLogEntry>> = _callLogs.asStateFlow()
+
+    private val _cacheSizeFormatted = MutableStateFlow("0 B")
+    val cacheSizeFormatted: StateFlow<String> = _cacheSizeFormatted.asStateFlow()
+
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
+
+    private val _appUnlocked = MutableStateFlow(true)
+    val appUnlocked: StateFlow<Boolean> = _appUnlocked.asStateFlow()
+
+    private val _viewedProfile = MutableStateFlow<Profile?>(null)
+    val viewedProfile: StateFlow<Profile?> = _viewedProfile.asStateFlow()
 
     private val _callSession = MutableStateFlow(VoiceCallSession())
     val callSession: StateFlow<VoiceCallSession> = _callSession.asStateFlow()
@@ -71,8 +110,19 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private var callTimerJob: Job? = null
 
     val realtimeConnected: StateFlow<Boolean> = container.realtimeClient.connected
+    val localVideoTrack: StateFlow<VideoTrack?> = container.liveKitManager.localVideoTrack
+    val remoteVideoTrack: StateFlow<VideoTrack?> = container.liveKitManager.remoteVideoTrack
+    val activeLiveKitRoom: Room?
+        get() = container.liveKitManager.currentRoom
 
     init {
+        refreshCacheSize()
+        viewModelScope.launch {
+            val prefs = container.preferences.preferencesFlow.firstOrNull()
+            if (prefs?.appLockEnabled == true && container.authProfileRepo.currentSession != null) {
+                _appUnlocked.value = false
+            }
+        }
         if (container.authProfileRepo.currentSession != null) {
             viewModelScope.launch {
                 when (container.authProfileRepo.restoreSession()) {
@@ -81,8 +131,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                             isAuthenticated = true,
                             keyConfigured = SupabaseConfig.isConfigured,
                         )
-                        refreshProfile()
-                        refreshNotifications()
+                        loadUserScopedData()
                     }
                     is AppResult.Error -> {
                         if (container.authProfileRepo.currentSession == null) {
@@ -91,23 +140,46 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                                 keyConfigured = SupabaseConfig.isConfigured,
                             )
                         } else {
-                            refreshProfile()
-                            refreshNotifications()
+                            loadUserScopedData()
                         }
                     }
                 }
             }
+        } else {
+            refreshAppConfig()
         }
         observeCallSignals()
         observeLiveKitState()
-        observeRealtimeNotifications()
+        observeRealtimeEvents()
     }
 
-    private fun observeRealtimeNotifications() {
+    private fun loadUserScopedData() {
+        _savedAccounts.value = container.authProfileRepo.getSavedAccounts()
+        refreshProfile()
+        refreshNotifications()
+        refreshBlockedUsers()
+        refreshAppConfig()
+        refreshMyVerifications()
+        refreshCallLogs()
+        syncSettingsFromServer()
+    }
+
+    fun unlockApp() {
+        _appUnlocked.value = true
+    }
+
+    fun refreshAppConfig() {
+        viewModelScope.launch {
+            container.authProfileRepo.fetchAppConfig()?.let { _appConfig.value = it }
+        }
+    }
+
+    private fun observeRealtimeEvents() {
         viewModelScope.launch {
             container.realtimeClient.dbEvents.collect { evt ->
-                if (evt.table == "notifications" && _authState.value.isAuthenticated) {
-                    refreshNotifications()
+                when (evt.table) {
+                    "notifications" -> if (_authState.value.isAuthenticated) refreshNotifications()
+                    "app_config" -> refreshAppConfig()
                 }
             }
         }
@@ -126,13 +198,15 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                                 peerName = signal.callerName.ifBlank { "SumerGram User" },
                                 peerAvatarUrl = signal.callerAvatarUrl,
                                 isIncoming = true,
+                                callType = signal.callType,
+                                isCameraEnabled = signal.callType == CallType.VIDEO,
                                 phase = CallPhase.INCOMING_RINGING,
                             )
                         }
                     }
                     "accept" -> {
                         if (_callSession.value.callId == signal.callId && _callSession.value.phase == CallPhase.OUTGOING_RINGING) {
-                            joinLiveKitAudio(_callSession.value.roomName)
+                            joinLiveKitRoom(_callSession.value.roomName, _callSession.value.isVideoCall)
                         }
                     }
                     "reject", "hangup" -> {
@@ -172,17 +246,15 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         _authState.value = _authState.value.copy(error = null, infoMessage = null)
     }
 
-    fun signIn(email: String, password: String) {
+    fun signIn(identifier: String, password: String) {
         viewModelScope.launch {
             _authState.value = _authState.value.copy(isLoading = true, error = null, infoMessage = null)
-            when (val res = container.authProfileRepo.signIn(email, password)) {
-                is AppResult.Error -> {
-                    _authState.value = _authState.value.copy(isLoading = false, error = res.message)
-                }
+            when (val res = container.authProfileRepo.signIn(identifier, password)) {
+                is AppResult.Error -> _authState.value = _authState.value.copy(isLoading = false, error = res.message)
                 is AppResult.Success -> {
                     _authState.value = AuthUiState(isAuthenticated = true, keyConfigured = SupabaseConfig.isConfigured)
-                    refreshProfile()
-                    refreshNotifications()
+                    _appUnlocked.value = true
+                    loadUserScopedData()
                 }
             }
         }
@@ -192,15 +264,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _authState.value = _authState.value.copy(isLoading = true, error = null, infoMessage = null)
             when (val res = container.authProfileRepo.signUp(email, password, username, displayName)) {
-                is AppResult.Error -> {
-                    _authState.value = _authState.value.copy(isLoading = false, error = res.message)
-                }
+                is AppResult.Error -> _authState.value = _authState.value.copy(isLoading = false, error = res.message)
                 is AppResult.Success -> {
                     when (res.data) {
                         is SignUpOutcome.SignedIn -> {
                             _authState.value = AuthUiState(isAuthenticated = true, keyConfigured = SupabaseConfig.isConfigured)
-                            refreshProfile()
-                            refreshNotifications()
+                            _appUnlocked.value = true
+                            loadUserScopedData()
                         }
                         SignUpOutcome.EmailVerificationRequired -> {
                             _authState.value = _authState.value.copy(
@@ -227,12 +297,111 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun changePassword(newPassword: String, onDone: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            when (val res = container.authProfileRepo.changePassword(newPassword)) {
+                is AppResult.Error -> onDone(false, res.message)
+                is AppResult.Success -> onDone(true, null)
+            }
+        }
+    }
+
+    fun changeEmail(newEmail: String, onDone: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            when (val res = container.authProfileRepo.changeEmail(newEmail)) {
+                is AppResult.Error -> onDone(false, res.message)
+                is AppResult.Success -> onDone(true, null)
+            }
+        }
+    }
+
+    fun signOutOtherDevices(onDone: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            when (val res = container.authProfileRepo.signOutOtherDevices()) {
+                is AppResult.Error -> onDone(false, res.message)
+                is AppResult.Success -> onDone(true, null)
+            }
+        }
+    }
+
+    // ── Multi-Account Switching (Strictly Isolated) ────────────────────────────
+
+    fun prepareAddAccount(onResetCaches: () -> Unit) {
+        endVoiceCall(sendSignal = false)
+        onResetCaches()
+        _myProfile.value = null
+        _notifications.value = emptyList()
+        _blockedIds.value = emptySet()
+        _blockedProfiles.value = emptyList()
+        _callLogs.value = emptyList()
+        _myVerificationRequests.value = emptyList()
+        container.authProfileRepo.prepareAddAccount()
+        _authState.value = AuthUiState(isAuthenticated = false, keyConfigured = SupabaseConfig.isConfigured)
+    }
+
+    fun switchAccount(userId: String, onResetCaches: () -> Unit) {
+        if (userId == container.authProfileRepo.currentUserId) return
+        viewModelScope.launch {
+            endVoiceCall(sendSignal = false)
+            onResetCaches()
+            _myProfile.value = null
+            _notifications.value = emptyList()
+            _blockedIds.value = emptySet()
+            _blockedProfiles.value = emptyList()
+            _callLogs.value = emptyList()
+            _myVerificationRequests.value = emptyList()
+            when (val res = container.authProfileRepo.switchToAccount(userId)) {
+                is AppResult.Success -> {
+                    _authState.value = AuthUiState(isAuthenticated = true, keyConfigured = SupabaseConfig.isConfigured)
+                    loadUserScopedData()
+                    _bannerMessage.value = "Switched account."
+                }
+                is AppResult.Error -> {
+                    _savedAccounts.value = container.authProfileRepo.getSavedAccounts()
+                    _bannerMessage.value = res.message
+                    if (container.authProfileRepo.currentSession == null) {
+                        _authState.value = AuthUiState(isAuthenticated = false, keyConfigured = SupabaseConfig.isConfigured)
+                    }
+                }
+            }
+        }
+    }
+
+    fun removeAccount(userId: String, onResetCaches: () -> Unit) {
+        viewModelScope.launch {
+            val isCurrent = userId == container.authProfileRepo.currentUserId
+            if (isCurrent) {
+                endVoiceCall(sendSignal = false)
+                onResetCaches()
+            }
+            val next = container.authProfileRepo.removeSavedAccount(userId)
+            _savedAccounts.value = container.authProfileRepo.getSavedAccounts()
+            if (isCurrent) {
+                _myProfile.value = null
+                _notifications.value = emptyList()
+                _blockedIds.value = emptySet()
+                _blockedProfiles.value = emptyList()
+                if (next != null) {
+                    _authState.value = AuthUiState(isAuthenticated = true, keyConfigured = SupabaseConfig.isConfigured)
+                    loadUserScopedData()
+                } else {
+                    _authState.value = AuthUiState(isAuthenticated = false, keyConfigured = SupabaseConfig.isConfigured)
+                }
+            }
+        }
+    }
+
     fun signOut() {
         viewModelScope.launch {
             endVoiceCall(sendSignal = false)
             container.authProfileRepo.signOut()
             _myProfile.value = null
             _notifications.value = emptyList()
+            _blockedIds.value = emptySet()
+            _blockedProfiles.value = emptyList()
+            _callLogs.value = emptyList()
+            _myVerificationRequests.value = emptyList()
+            _savedAccounts.value = container.authProfileRepo.getSavedAccounts()
             _authState.value = AuthUiState(isAuthenticated = false, keyConfigured = SupabaseConfig.isConfigured)
         }
     }
@@ -248,7 +417,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             when (res) {
-                is AppResult.Success -> _myProfile.value = res.data
+                is AppResult.Success -> {
+                    _myProfile.value = res.data
+                    _savedAccounts.value = container.authProfileRepo.getSavedAccounts()
+                }
                 is AppResult.Error -> {
                     if (_myProfile.value == null) {
                         val fallback = container.authProfileRepo.currentSession?.email?.substringBefore("@").orEmpty().ifBlank { "member" }
@@ -256,6 +428,33 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
             }
+        }
+    }
+
+    fun openUserProfile(profile: Profile) {
+        _viewedProfile.value = profile
+        viewModelScope.launch {
+            val res = container.authProfileRepo.getProfile(profile.id)
+            if (res is AppResult.Success && _viewedProfile.value?.id == profile.id) {
+                _viewedProfile.value = res.data.copy(isBlocked = profile.id in _blockedIds.value)
+            }
+        }
+    }
+
+    fun closeUserProfile() {
+        _viewedProfile.value = null
+    }
+
+    fun toggleFollowViewedProfile() {
+        val target = _viewedProfile.value ?: return
+        val next = !target.isFollowing
+        _viewedProfile.value = target.copy(
+            isFollowing = next,
+            followersCount = (target.followersCount + if (next) 1 else -1).coerceAtLeast(0),
+        )
+        viewModelScope.launch {
+            val res = container.authProfileRepo.toggleFollow(target.id, target.isFollowing)
+            if (res is AppResult.Error) _viewedProfile.value = target
         }
     }
 
@@ -272,6 +471,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 is AppResult.Error -> onComplete(false, res.message)
                 is AppResult.Success -> {
                     _myProfile.value = res.data
+                    _savedAccounts.value = container.authProfileRepo.getSavedAccounts()
                     onComplete(true, null)
                 }
             }
@@ -289,8 +489,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun markAllNotificationsRead() {
         viewModelScope.launch {
-            val before = _notifications.value
-            _notifications.value = before.map { it.copy(isRead = true) }
+            _notifications.value = _notifications.value.map { it.copy(isRead = true) }
             container.messagingRepo.markAllNotificationsRead()
         }
     }
@@ -303,6 +502,115 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    // ── Verification Requests ─────────────────────────────────────────────────
+
+    fun refreshMyVerifications() {
+        viewModelScope.launch {
+            when (val res = container.authProfileRepo.fetchMyVerificationRequests()) {
+                is AppResult.Success -> _myVerificationRequests.value = res.data
+                is AppResult.Error -> Unit
+            }
+        }
+    }
+
+    fun submitVerificationRequest(category: String, reason: String, referenceUrl: String?, onDone: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            when (val res = container.authProfileRepo.submitVerificationRequest(category, reason, referenceUrl)) {
+                is AppResult.Error -> onDone(false, res.message)
+                is AppResult.Success -> {
+                    refreshMyVerifications()
+                    onDone(true, null)
+                }
+            }
+        }
+    }
+
+    // ── Persistent Blocks ─────────────────────────────────────────────────────
+
+    fun refreshBlockedUsers() {
+        viewModelScope.launch {
+            val ids = container.authProfileRepo.fetchBlockedUserIds()
+            _blockedIds.value = ids
+            if (ids.isNotEmpty()) {
+                when (val r = container.authProfileRepo.fetchBlockedProfiles()) {
+                    is AppResult.Success -> _blockedProfiles.value = r.data
+                    is AppResult.Error -> Unit
+                }
+            } else {
+                _blockedProfiles.value = emptyList()
+            }
+        }
+    }
+
+    fun toggleBlockUser(userId: String) {
+        val currentlyBlocked = userId in _blockedIds.value
+        viewModelScope.launch {
+            when (val res = container.authProfileRepo.toggleBlock(userId, currentlyBlocked)) {
+                is AppResult.Success -> {
+                    val nowBlocked = res.data
+                    _blockedIds.value = if (nowBlocked) _blockedIds.value + userId else _blockedIds.value - userId
+                    _viewedProfile.value = _viewedProfile.value?.let {
+                        if (it.id == userId) it.copy(isBlocked = nowBlocked) else it
+                    }
+                    _bannerMessage.value = if (nowBlocked) "User blocked." else "User unblocked."
+                    refreshBlockedUsers()
+                }
+                is AppResult.Error -> _bannerMessage.value = res.message
+            }
+        }
+    }
+
+    fun submitReport(targetType: String, targetId: String, reason: String, details: String = "") {
+        viewModelScope.launch {
+            when (val res = container.authProfileRepo.submitReport(targetType, targetId, reason, details)) {
+                is AppResult.Success -> _bannerMessage.value = "Report submitted for review."
+                is AppResult.Error -> _bannerMessage.value = res.message
+            }
+        }
+    }
+
+    // ── Settings & Preferences (Local + Server Sync) ──────────────────────────
+
+    private fun syncSettingsFromServer() {
+        viewModelScope.launch {
+            val remote = container.authProfileRepo.fetchUserSettings() ?: return@launch
+            container.preferences.setAllowMessagesFrom(remote.allowMessagesFrom)
+            container.preferences.setDefaultStoryPrivacy(remote.defaultStoryPrivacy)
+            container.preferences.setAllowCommentsFrom(remote.allowCommentsFrom)
+            container.preferences.setAllowMentionsFrom(remote.allowMentionsFrom)
+            container.preferences.setShowLastSeen(remote.showLastSeen)
+            container.preferences.setShowOnlineStatus(remote.showOnlineStatus)
+            container.preferences.setReadReceipts(remote.readReceiptsEnabled)
+            container.preferences.setNotifyMessages(remote.notifyMessages)
+            container.preferences.setNotifyCalls(remote.notifyCalls)
+            container.preferences.setNotifySocial(remote.notifySocial)
+            container.preferences.setNotifySystem(remote.notifySystem)
+            container.preferences.setHiddenWords(remote.hiddenWords)
+        }
+    }
+
+    private fun pushSettingsToServer() {
+        val p = preferences.value
+        viewModelScope.launch {
+            container.authProfileRepo.upsertUserSettings(
+                UserSettings(
+                    allowMessagesFrom = p.allowMessagesFrom,
+                    defaultStoryPrivacy = p.defaultStoryPrivacy,
+                    allowCommentsFrom = p.allowCommentsFrom,
+                    allowMentionsFrom = p.allowMentionsFrom,
+                    showLastSeen = p.showLastSeen,
+                    showOnlineStatus = p.showOnlineStatus,
+                    readReceiptsEnabled = p.readReceiptsEnabled,
+                    notifyMessages = p.notifyMessages,
+                    notifyCalls = p.notifyCalls,
+                    notifySocial = p.notifySocial,
+                    notifySystem = p.notifySystem,
+                    hiddenWords = p.hiddenWords,
+                )
+            )
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { container.preferences.setThemeMode(mode) }
     }
@@ -311,14 +619,48 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { container.preferences.setLanguage(code) }
     }
 
+    fun setFontScaleMultiplier(scale: Float) {
+        viewModelScope.launch { container.preferences.setFontScaleMultiplier(scale) }
+    }
+
+    fun setReduceMotion(enabled: Boolean) {
+        viewModelScope.launch { container.preferences.setReduceMotion(enabled) }
+    }
+
+    fun setReduceTransparency(enabled: Boolean) {
+        viewModelScope.launch { container.preferences.setReduceTransparency(enabled) }
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.preferences.setAppLockEnabled(enabled)
+            if (!enabled) _appUnlocked.value = true
+        }
+    }
+
+    fun setMediaQuality(quality: MediaQuality) {
+        viewModelScope.launch { container.preferences.setMediaQuality(quality) }
+    }
+
     fun setReadReceipts(enabled: Boolean) {
-        viewModelScope.launch { container.preferences.setReadReceipts(enabled) }
+        viewModelScope.launch {
+            container.preferences.setReadReceipts(enabled)
+            pushSettingsToServer()
+        }
     }
 
     fun setShowOnlineStatus(enabled: Boolean) {
         viewModelScope.launch {
             container.preferences.setShowOnlineStatus(enabled)
             container.authProfileRepo.setOnlineStatus(enabled)
+            pushSettingsToServer()
+        }
+    }
+
+    fun setShowLastSeen(enabled: Boolean) {
+        viewModelScope.launch {
+            container.preferences.setShowLastSeen(enabled)
+            pushSettingsToServer()
         }
     }
 
@@ -329,24 +671,78 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun toggleBlockUser(userId: String) {
-        val current = _blockedIds.value
-        _blockedIds.value = if (userId in current) current - userId else current + userId
-        _bannerMessage.value = if (userId in _blockedIds.value) "User blocked locally." else "User unblocked."
+    fun setAllowMessagesFrom(scope: PrivacyScope) {
+        viewModelScope.launch {
+            container.preferences.setAllowMessagesFrom(scope)
+            pushSettingsToServer()
+        }
     }
 
-    fun submitReport(targetType: String, targetId: String, reason: String) {
+    fun setDefaultStoryPrivacy(privacy: StoryPrivacy) {
         viewModelScope.launch {
-            when (val res = container.authProfileRepo.submitReport(targetType, targetId, reason)) {
-                is AppResult.Success -> _bannerMessage.value = "Report submitted for review."
-                is AppResult.Error -> _bannerMessage.value = res.message
+            container.preferences.setDefaultStoryPrivacy(privacy)
+            pushSettingsToServer()
+        }
+    }
+
+    fun setAllowCommentsFrom(scope: PrivacyScope) {
+        viewModelScope.launch {
+            container.preferences.setAllowCommentsFrom(scope)
+            pushSettingsToServer()
+        }
+    }
+
+    fun setNotifyCategory(category: String, enabled: Boolean) {
+        viewModelScope.launch {
+            when (category) {
+                "messages" -> container.preferences.setNotifyMessages(enabled)
+                "calls" -> container.preferences.setNotifyCalls(enabled)
+                "social" -> container.preferences.setNotifySocial(enabled)
+                "system" -> container.preferences.setNotifySystem(enabled)
+            }
+            pushSettingsToServer()
+        }
+    }
+
+    fun setHiddenWords(wordsCsv: String) {
+        val list = wordsCsv.split(",", "\n", "،").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        viewModelScope.launch {
+            container.preferences.setHiddenWords(list)
+            pushSettingsToServer()
+        }
+    }
+
+    fun refreshCacheSize() {
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) { CacheStorageHelper.cacheSizeBytes(container.application) }
+            _cacheSizeFormatted.value = CacheStorageHelper.formatBytes(bytes)
+        }
+    }
+
+    fun clearCache() {
+        viewModelScope.launch {
+            val remaining = withContext(Dispatchers.IO) { CacheStorageHelper.clearCache(container.application) }
+            _cacheSizeFormatted.value = CacheStorageHelper.formatBytes(remaining)
+            _bannerMessage.value = "Cache cleared."
+        }
+    }
+
+    // ── LiveKit 1-to-1 Voice & Video Calls ────────────────────────────────────
+
+    fun refreshCallLogs() {
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.fetchCallLogs()) {
+                is AppResult.Success -> _callLogs.value = res.data
+                is AppResult.Error -> Unit
             }
         }
     }
 
-    // ── LiveKit 1-to-1 Voice Calls ─────────────────────────────────────────────
+    fun startVoiceCall(peer: Profile) = startCall(peer, CallType.VOICE)
 
-    fun startVoiceCall(peer: Profile) {
+    fun startVideoCall(peer: Profile) = startCall(peer, CallType.VIDEO)
+
+    fun startCall(peer: Profile, callType: CallType) {
         val me = _myProfile.value ?: return
         val callId = UUID.randomUUID().toString()
         val roomName = "sg_call_${minOf(me.id, peer.id).take(8)}_${maxOf(me.id, peer.id).take(8)}_${System.currentTimeMillis() % 10000}"
@@ -357,15 +753,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             peerName = peer.displayName,
             peerAvatarUrl = peer.avatarUrl,
             isIncoming = false,
+            callType = callType,
+            isCameraEnabled = callType == CallType.VIDEO,
+            isSpeakerOn = callType == CallType.VIDEO,
             phase = CallPhase.OUTGOING_RINGING,
         )
         viewModelScope.launch {
-            container.callDiagnosticsRepo.signalVoiceCall("invite", peer.id, roomName, callId)
+            container.callDiagnosticsRepo.signalVoiceCall("invite", peer.id, roomName, callId, callType)
             container.realtimeClient.sendCallBroadcast(
                 peer.id,
-                IncomingCallSignal(callId, roomName, me.id, me.displayName, me.avatarUrl, "invite"),
+                IncomingCallSignal(callId, roomName, me.id, me.displayName, me.avatarUrl, "invite", callType),
             )
-            joinLiveKitAudio(roomName)
+            joinLiveKitRoom(roomName, callType == CallType.VIDEO)
         }
     }
 
@@ -374,12 +773,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         if (session.phase != CallPhase.INCOMING_RINGING) return
         val me = _myProfile.value ?: return
         viewModelScope.launch {
-            container.callDiagnosticsRepo.signalVoiceCall("accept", session.peerId, session.roomName, session.callId)
+            container.callDiagnosticsRepo.signalVoiceCall("accept", session.peerId, session.roomName, session.callId, session.callType)
             container.realtimeClient.sendCallBroadcast(
                 session.peerId,
-                IncomingCallSignal(session.callId, session.roomName, me.id, me.displayName, me.avatarUrl, "accept"),
+                IncomingCallSignal(session.callId, session.roomName, me.id, me.displayName, me.avatarUrl, "accept", session.callType),
             )
-            joinLiveKitAudio(session.roomName)
+            joinLiveKitRoom(session.roomName, session.isVideoCall)
         }
     }
 
@@ -387,24 +786,28 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         val session = _callSession.value
         val me = _myProfile.value
         viewModelScope.launch {
-            container.callDiagnosticsRepo.signalVoiceCall("reject", session.peerId, session.roomName, session.callId)
+            container.callDiagnosticsRepo.signalVoiceCall("reject", session.peerId, session.roomName, session.callId, session.callType)
             if (me != null) {
                 container.realtimeClient.sendCallBroadcast(
                     session.peerId,
-                    IncomingCallSignal(session.callId, session.roomName, me.id, me.displayName, me.avatarUrl, "reject"),
+                    IncomingCallSignal(session.callId, session.roomName, me.id, me.displayName, me.avatarUrl, "reject", session.callType),
                 )
+            }
+            if (session.peerId.isNotBlank()) {
+                container.messagingRepo.recordCallLog(session.peerId, session.callType, "declined", 0, isOutgoing = false)
+                refreshCallLogs()
             }
             resetCallState()
         }
     }
 
-    private fun joinLiveKitAudio(roomName: String) {
+    private fun joinLiveKitRoom(roomName: String, video: Boolean) {
         val activeCallId = _callSession.value.callId
         if (activeCallId.isBlank()) return
         viewModelScope.launch {
             _callSession.value = _callSession.value.copy(phase = CallPhase.CONNECTING, statusMessage = null)
             val displayName = _myProfile.value?.displayName ?: "SumerGram User"
-            when (val tokenRes = container.callDiagnosticsRepo.fetchLiveKitToken(roomName, displayName)) {
+            when (val tokenRes = container.callDiagnosticsRepo.fetchLiveKitToken(roomName, displayName, video = video)) {
                 is AppResult.Error -> {
                     if (_callSession.value.callId == activeCallId && _callSession.value.phase != CallPhase.IDLE) {
                         _callSession.value = _callSession.value.copy(
@@ -414,21 +817,23 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
                 is AppResult.Success -> {
-                    if (_callSession.value.callId != activeCallId || _callSession.value.phase == CallPhase.IDLE) {
-                        return@launch
-                    }
-                    val result = container.liveKitManager.connectAudioRoom(tokenRes.data.url, tokenRes.data.token)
+                    if (_callSession.value.callId != activeCallId || _callSession.value.phase == CallPhase.IDLE) return@launch
+                    val result = container.liveKitManager.connectRoom(tokenRes.data.url, tokenRes.data.token, enableVideo = video)
                     if (_callSession.value.callId != activeCallId || _callSession.value.phase == CallPhase.IDLE) {
                         container.liveKitManager.disconnect()
                         return@launch
                     }
                     if (result.isSuccess) {
-                        _callSession.value = _callSession.value.copy(phase = CallPhase.CONNECTED, statusMessage = null)
+                        _callSession.value = _callSession.value.copy(
+                            phase = CallPhase.CONNECTED,
+                            isCameraEnabled = video,
+                            statusMessage = null,
+                        )
                         startCallTimer()
                     } else {
                         _callSession.value = _callSession.value.copy(
                             phase = CallPhase.FAILED,
-                            statusMessage = result.exceptionOrNull()?.message ?: "Audio room failed.",
+                            statusMessage = result.exceptionOrNull()?.message ?: "Call room failed.",
                         )
                     }
                 }
@@ -448,20 +853,37 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         container.liveKitManager.setSpeakerEnabled(next)
     }
 
+    fun toggleCallCamera() {
+        val next = !_callSession.value.isCameraEnabled
+        _callSession.value = _callSession.value.copy(isCameraEnabled = next)
+        viewModelScope.launch { container.liveKitManager.setCameraEnabled(next) }
+    }
+
+    fun switchCallCamera() {
+        val nextFront = !_callSession.value.isFrontCamera
+        _callSession.value = _callSession.value.copy(isFrontCamera = nextFront)
+        container.liveKitManager.switchCamera()
+    }
+
     fun endVoiceCall(sendSignal: Boolean = true) {
         val session = _callSession.value
         val me = _myProfile.value
         callTimerJob?.cancel()
         container.liveKitManager.disconnect()
-        if (sendSignal && session.peerId.isNotBlank()) {
+        if (session.peerId.isNotBlank()) {
             viewModelScope.launch {
-                container.callDiagnosticsRepo.signalVoiceCall("hangup", session.peerId, session.roomName, session.callId)
-                if (me != null) {
-                    container.realtimeClient.sendCallBroadcast(
-                        session.peerId,
-                        IncomingCallSignal(session.callId, session.roomName, me.id, me.displayName, me.avatarUrl, "hangup"),
-                    )
+                if (sendSignal) {
+                    container.callDiagnosticsRepo.signalVoiceCall("hangup", session.peerId, session.roomName, session.callId, session.callType)
+                    if (me != null) {
+                        container.realtimeClient.sendCallBroadcast(
+                            session.peerId,
+                            IncomingCallSignal(session.callId, session.roomName, me.id, me.displayName, me.avatarUrl, "hangup", session.callType),
+                        )
+                    }
                 }
+                val status = if (session.durationSeconds > 0) "ended" else if (session.phase == CallPhase.FAILED) "failed" else "missed"
+                container.messagingRepo.recordCallLog(session.peerId, session.callType, status, session.durationSeconds, !session.isIncoming)
+                refreshCallLogs()
             }
         }
         resetCallState()
@@ -496,6 +918,7 @@ class MainViewModelFactory(private val container: AppContainer) : ViewModelProvi
         modelClass.isAssignableFrom(MainViewModel::class.java) -> MainViewModel(container) as T
         modelClass.isAssignableFrom(SocialViewModel::class.java) -> SocialViewModel(container) as T
         modelClass.isAssignableFrom(MessagingViewModel::class.java) -> MessagingViewModel(container) as T
+        modelClass.isAssignableFrom(AdminViewModel::class.java) -> AdminViewModel(container) as T
         else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
 }

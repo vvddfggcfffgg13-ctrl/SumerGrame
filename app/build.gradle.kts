@@ -1,5 +1,6 @@
 
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -22,6 +23,18 @@ android {
 
     buildConfigField("String", "SUPABASE_URL", "\"https://ukpmzhnmahlwvixblqfr.supabase.co\"")
     buildConfigField("String", "LIVEKIT_URL", "\"wss://sumergram-g4ma4g6s.livekit.cloud\"")
+    val envProps = Properties().apply {
+      val envFile = rootProject.file(".env")
+      if (envFile.exists()) envFile.inputStream().use { load(it) }
+    }
+    val cleanAnonKey = (envProps.getProperty("SUPABASE_ANON_KEY")
+      ?: System.getenv("SUPABASE_ANON_KEY")
+      ?: "").trim().trim('"', '\'')
+    buildConfigField(
+      "String",
+      "SUPABASE_ANON_KEY",
+      "\"${cleanAnonKey.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+    )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -91,6 +104,7 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("SUPABASE_ANON_KEY")
 }
 
 googleServices {

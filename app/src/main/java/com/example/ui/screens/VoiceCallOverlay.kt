@@ -23,14 +23,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +57,7 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.CallPhase
 import com.example.domain.VoiceCallSession
+import com.example.media.LiveKitVideoRendererView
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.iosPressScale
 import com.example.ui.theme.ElectricBlue
@@ -61,26 +67,35 @@ import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.RoseDestructive
 import com.example.ui.theme.bidiLtr
 import com.example.ui.theme.tabular
+import io.livekit.android.room.Room
+import io.livekit.android.room.track.VideoTrack
 import java.util.Locale
 
 @Composable
 fun VoiceCallOverlay(
     session: VoiceCallSession,
+    liveKitRoom: Room? = null,
+    localVideoTrack: VideoTrack? = null,
+    remoteVideoTrack: VideoTrack? = null,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleSpeaker: () -> Unit,
+    onToggleCamera: () -> Unit = {},
+    onSwitchCamera: () -> Unit = {},
     onHangUp: () -> Unit,
 ) {
     BackHandler { onHangUp() }
     val context = LocalContext.current
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) onAccept() else onDecline()
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val micOk = results[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (micOk) onAccept() else onDecline()
     }
 
     val statusText = when (session.phase) {
         CallPhase.OUTGOING_RINGING -> stringResource(R.string.call_calling)
-        CallPhase.INCOMING_RINGING -> stringResource(R.string.call_incoming)
+        CallPhase.INCOMING_RINGING -> if (session.isVideoCall) stringResource(R.string.call_incoming_video) else stringResource(R.string.call_incoming)
         CallPhase.CONNECTING -> stringResource(R.string.call_connecting)
         CallPhase.RECONNECTING -> stringResource(R.string.call_reconnecting)
         CallPhase.CONNECTED -> bidiLtr(
@@ -100,75 +115,119 @@ fun VoiceCallOverlay(
             .fillMaxSize()
             .background(ObsidianBlack),
     ) {
-        // Atmospheric optical refraction aura for voice calls
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val accentColor = when (session.phase) {
-                CallPhase.CONNECTED -> MintOnline
-                CallPhase.FAILED -> RoseDestructive
-                else -> ElectricBlue
-            }
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(accentColor.copy(alpha = 0.24f), Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.34f),
+        if (session.isVideoCall && remoteVideoTrack != null) {
+            LiveKitVideoRendererView(
+                room = liveKitRoom,
+                videoTrack = remoteVideoTrack,
+                mirror = false,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                        )
+                    )
+            )
+        } else {
+            // Atmospheric optical refraction aura
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val accentColor = when (session.phase) {
+                    CallPhase.CONNECTED -> MintOnline
+                    CallPhase.FAILED -> RoseDestructive
+                    else -> ElectricBlue
+                }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accentColor.copy(alpha = 0.24f), Color.Transparent),
+                        center = Offset(size.width * 0.5f, size.height * 0.34f),
+                        radius = size.minDimension * 0.72f,
+                    ),
                     radius = size.minDimension * 0.72f,
-                ),
-                radius = size.minDimension * 0.72f,
-                center = Offset(size.width * 0.5f, size.height * 0.34f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(IceCyan.copy(alpha = 0.12f), Color.Transparent),
-                    center = Offset(size.width * 0.3f, size.height * 0.78f),
+                    center = Offset(size.width * 0.5f, size.height * 0.34f),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(IceCyan.copy(alpha = 0.12f), Color.Transparent),
+                        center = Offset(size.width * 0.3f, size.height * 0.78f),
+                        radius = size.minDimension * 0.58f,
+                    ),
                     radius = size.minDimension * 0.58f,
-                ),
-                radius = size.minDimension * 0.58f,
-                center = Offset(size.width * 0.3f, size.height * 0.78f),
-            )
+                    center = Offset(size.width * 0.3f, size.height * 0.78f),
+                )
+            }
         }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(28.dp),
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
-                text = stringResource(R.string.call_voice_only),
+                text = if (session.isVideoCall) stringResource(R.string.call_video_label) else stringResource(R.string.call_voice_only),
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.6f),
-            )
-            Spacer(Modifier.height(64.dp))
-
-            LiquidAvatar(
-                imageUrl = session.peerAvatarUrl,
-                displayName = session.peerName.ifBlank { "S" },
-                size = 116.dp,
+                color = Color.White.copy(alpha = 0.72f),
             )
 
-            Spacer(Modifier.height(24.dp))
+            if (!session.isVideoCall || remoteVideoTrack == null) {
+                Spacer(Modifier.height(48.dp))
+                LiquidAvatar(
+                    imageUrl = session.peerAvatarUrl,
+                    displayName = session.peerName.ifBlank { "S" },
+                    size = 116.dp,
+                )
+                Spacer(Modifier.height(22.dp))
+            } else {
+                Spacer(Modifier.height(10.dp))
+            }
+
             Text(
                 text = session.peerName.ifBlank { "SumerGram User" },
                 style = MaterialTheme.typography.headlineMedium,
                 color = Color.White,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.titleMedium.tabular(),
                 color = when (session.phase) {
                     CallPhase.CONNECTED -> MintOnline
                     CallPhase.FAILED -> RoseDestructive
-                    else -> Color.White.copy(alpha = 0.68f)
+                    else -> Color.White.copy(alpha = 0.72f)
                 },
             )
 
             Spacer(Modifier.weight(1f))
 
+            // Local camera PiP for video calls
+            if (session.isVideoCall && session.isCameraEnabled && localVideoTrack != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(bottom = 18.dp)
+                        .width(106.dp)
+                        .height(148.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                        .background(Color.Black),
+                ) {
+                    LiveKitVideoRendererView(
+                        room = liveKitRoom,
+                        videoTrack = localVideoTrack,
+                        mirror = session.isFrontCamera,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
             if (session.phase == CallPhase.INCOMING_RINGING) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     CallActionButton(
@@ -179,19 +238,48 @@ fun VoiceCallOverlay(
                         testTag = "call_decline_button",
                     )
                     CallActionButton(
-                        icon = Icons.Rounded.Call,
+                        icon = if (session.isVideoCall) Icons.Rounded.Videocam else Icons.Rounded.Call,
                         label = stringResource(R.string.call_accept),
                         bgColor = MintOnline,
                         onClick = {
-                            val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                            if (ok) onAccept() else permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            val needed = buildList {
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                    add(Manifest.permission.RECORD_AUDIO)
+                                }
+                                if (session.isVideoCall && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                    add(Manifest.permission.CAMERA)
+                                }
+                            }
+                            if (needed.isEmpty()) onAccept() else permLauncher.launch(needed.toTypedArray())
                         },
                         testTag = "call_accept_button",
                     )
                 }
             } else {
+                if (session.isVideoCall) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        CallActionButton(
+                            icon = if (session.isCameraEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                            label = if (session.isCameraEnabled) stringResource(R.string.call_camera_on) else stringResource(R.string.call_camera_off),
+                            bgColor = if (session.isCameraEnabled) Color(0xFF1C1C1E) else Color.White,
+                            iconTint = if (session.isCameraEnabled) Color.White else Color.Black,
+                            onClick = onToggleCamera,
+                            testTag = "call_camera_button",
+                        )
+                        CallActionButton(
+                            icon = Icons.Rounded.Cameraswitch,
+                            label = stringResource(R.string.call_flip_camera),
+                            bgColor = Color(0xFF1C1C1E),
+                            onClick = onSwitchCamera,
+                            testTag = "call_flip_camera_button",
+                        )
+                    }
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 26.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -238,7 +326,7 @@ private fun CallActionButton(
         Box(
             modifier = Modifier
                 .iosPressScale(pressed, 0.92f)
-                .size(68.dp)
+                .size(64.dp)
                 .clip(CircleShape)
                 .background(if (bgColor == Color(0xFF1C1C1E)) Color(0x8A26262E) else bgColor)
                 .border(
@@ -258,7 +346,7 @@ private fun CallActionButton(
         ) {
             Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(26.dp))
         }
-        Spacer(Modifier.height(8.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.86f))
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.86f))
     }
 }

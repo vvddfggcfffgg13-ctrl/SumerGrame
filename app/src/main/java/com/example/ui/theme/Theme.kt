@@ -81,12 +81,24 @@ private val LightGlassTokens = SumerGlassTokens(
 )
 
 val LocalSumerGlass = staticCompositionLocalOf { DarkGlassTokens }
+val LocalReduceMotion = staticCompositionLocalOf { false }
+val LocalReduceTransparency = staticCompositionLocalOf { false }
 
 object SumerTheme {
     val glass: SumerGlassTokens
         @Composable
         @ReadOnlyComposable
         get() = LocalSumerGlass.current
+
+    val reduceMotion: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalReduceMotion.current
+
+    val reduceTransparency: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalReduceTransparency.current
 }
 
 private val DarkColorScheme = darkColorScheme(
@@ -156,6 +168,9 @@ val SumerShapes = Shapes(
 fun SumerGramTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     isArabic: Boolean = false,
+    reduceMotion: Boolean = false,
+    reduceTransparency: Boolean = false,
+    fontScaleMultiplier: Float = 1.0f,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -167,6 +182,11 @@ fun SumerGramTheme(
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val layoutDirection = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
     val view = LocalView.current
+    val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+    val scaledDensity = androidx.compose.ui.unit.Density(
+        density = baseDensity.density,
+        fontScale = (baseDensity.fontScale * fontScaleMultiplier).coerceIn(0.8f, 1.5f),
+    )
 
     if (!view.isInEditMode) {
         SideEffect {
@@ -180,6 +200,9 @@ fun SumerGramTheme(
     CompositionLocalProvider(
         LocalSumerGlass provides glassTokens,
         LocalLayoutDirection provides layoutDirection,
+        LocalReduceMotion provides reduceMotion,
+        LocalReduceTransparency provides reduceTransparency,
+        androidx.compose.ui.platform.LocalDensity provides scaledDensity,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

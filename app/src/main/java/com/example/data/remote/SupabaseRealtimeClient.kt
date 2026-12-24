@@ -20,6 +20,8 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 data class RealtimeEvent(
@@ -38,7 +40,9 @@ data class IncomingCallSignal(
 )
 
 /**
- * Lightweight Supabase Realtime client over OkHttp WebSocket speaking the Phoenix v1 protocol.
+ * Supabase Realtime client over OkHttp WebSocket speaking the Phoenix v1 protocol.
+ * Fixes call-broadcast delivery by joining target topics prior to sending, refreshes
+ * access tokens across active channels, and uses bounded exponential backoff on reconnect.
  */
 class SupabaseRealtimeClient(
     private val okHttp: OkHttpClient,
@@ -50,6 +54,10 @@ class SupabaseRealtimeClient(
     private var heartbeatJob: Job? = null
     private var reconnectJob: Job? = null
     private var shouldStayConnected = false
+    private var reconnectAttempt = 0
+
+    private val joinedTopics = ConcurrentHashMap.newKeySet<String>()
+    private val pendingBroadcasts = ConcurrentHashMap<String, ConcurrentLinkedQueue<JSONObject>>()
 
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
@@ -66,23 +74,41 @@ class SupabaseRealtimeClient(
         if (!SupabaseConfig.isConfigured) return
         activeUserId = userId
         shouldStayConnected = true
+        reconnectAttempt = 0
         openSocket()
     }
 
     fun disconnect() {
         shouldStayConnected = false
+        activeUserId = null
         heartbeatJob?.cancel()
         reconnectJob?.cancel()
+        joinedTopics.clear()
+        pendingBroadcasts.clear()
         webSocket?.close(1000, "Client sign out")
         webSocket = null
         _connected.value = false
     }
 
+    fun updateAccessToken(newJwt: String) {
+        if (newJwt.isBlank()) return
+        joinedTopics.forEach { topic ->
+            val frame = JSONObject()
+                .put("topic", topic)
+                .put("event", "access_token")
+                .put("payload", JSONObject().put("access_token", newJwt))
+                .put("ref", refCounter.getAndIncrement().toString())
+            webSocket?.send(frame.toString())
+        }
+    }
+
     private fun openSocket() {
         webSocket?.cancel()
+        joinedTopics.clear()
         val request = Request.Builder().url(SupabaseConfig.realtimeWebSocketUrl).build()
         webSocket = okHttp.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                reconnectAttempt = 0
                 _connected.value = true
                 startHeartbeat()
                 joinPostgresTopic("realtime:sumergram_db")
@@ -96,12 +122,14 @@ class SupabaseRealtimeClient(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 _connected.value = false
                 heartbeatJob?.cancel()
+                joinedTopics.clear()
                 scheduleReconnect()
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 _connected.value = false
                 heartbeatJob?.cancel()
+                joinedTopics.clear()
                 if (shouldStayConnected) scheduleReconnect()
             }
         })
@@ -125,8 +153,10 @@ class SupabaseRealtimeClient(
     private fun scheduleReconnect() {
         if (!shouldStayConnected) return
         reconnectJob?.cancel()
+        val delayMs = (2_000L shl reconnectAttempt.coerceAtMost(4)).coerceAtMost(30_000L)
+        reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(5)
         reconnectJob = scope.launch {
-            delay(4_000L)
+            delay(delayMs)
             if (shouldStayConnected) openSocket()
         }
     }
@@ -178,14 +208,34 @@ class SupabaseRealtimeClient(
             .put("event", "broadcast")
             .put("payload", JSONObject().put("type", "broadcast").put("event", "voice_call").put("payload", body))
             .put("ref", refCounter.getAndIncrement().toString())
-        webSocket?.send(frame.toString())
+
+        if (joinedTopics.contains(topic)) {
+            webSocket?.send(frame.toString())
+        } else {
+            val queue = pendingBroadcasts.computeIfAbsent(topic) { ConcurrentLinkedQueue() }
+            while (queue.size >= 10) queue.poll()
+            queue.add(frame)
+            joinCallTopic(topic)
+        }
     }
 
     internal fun handleFrame(raw: String) {
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val topic = json.optString("topic")
         val event = json.optString("event")
         val payload = json.optJSONObject("payload") ?: return
         when (event) {
+            "phx_reply" -> {
+                if (payload.optString("status") == "ok" && topic.isNotBlank()) {
+                    joinedTopics.add(topic)
+                    pendingBroadcasts.remove(topic)?.let { queue ->
+                        while (true) {
+                            val next = queue.poll() ?: break
+                            webSocket?.send(next.toString())
+                        }
+                    }
+                }
+            }
             "postgres_changes" -> {
                 val data = payload.optJSONObject("data") ?: return
                 val table = data.optString("table")

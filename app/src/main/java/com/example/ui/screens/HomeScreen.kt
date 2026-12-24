@@ -108,6 +108,8 @@ fun HomeScreen(
     onAddComment: (String, String) -> Unit,
     onBlockUser: (String) -> Unit,
     onReportPost: (String, String) -> Unit,
+    onEditPost: (Post, String) -> Unit = { _, _ -> },
+    onDeletePost: (Post) -> Unit = {},
     onNavigateExplore: () -> Unit,
     externalCommentPost: Post? = null,
     onExternalCommentHandled: () -> Unit = {},
@@ -117,6 +119,7 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     var commentSheetPost by remember { mutableStateOf<Post?>(null) }
     var reportTargetPost by remember { mutableStateOf<Post?>(null) }
+    var editTargetPost by remember { mutableStateOf<Post?>(null) }
 
     LaunchedEffect(externalCommentPost?.id) {
         externalCommentPost?.let { post ->
@@ -235,6 +238,7 @@ fun HomeScreen(
                     items(visiblePosts, key = { it.id }) { post ->
                         PostFeedCard(
                             post = post,
+                            isOwnPost = post.authorId == myProfile?.id,
                             onLike = { onLikePost(post) },
                             onSave = { onSavePost(post) },
                             onComment = {
@@ -243,6 +247,8 @@ fun HomeScreen(
                             },
                             onReport = { reportTargetPost = post },
                             onBlock = { onBlockUser(post.authorId) },
+                            onEdit = { editTargetPost = post },
+                            onDelete = { onDeletePost(post) },
                             modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
                         )
                     }
@@ -361,6 +367,38 @@ fun HomeScreen(
             },
         )
     }
+
+    // Edit Own Post Dialog
+    editTargetPost?.let { post ->
+        var editedText by remember(post.id) { mutableStateOf(post.content) }
+        AlertDialog(
+            onDismissRequest = { editTargetPost = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text(stringResource(R.string.action_edit), color = glass.textPrimary) },
+            text = {
+                GlassTextField(
+                    value = editedText,
+                    onValueChange = { editedText = it },
+                    label = stringResource(R.string.create_caption_hint),
+                    singleLine = false,
+                    maxLines = 6,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (editedText.isNotBlank()) onEditPost(post, editedText)
+                    editTargetPost = null
+                }) {
+                    Text(stringResource(R.string.profile_save_changes), color = glass.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editTargetPost = null }) {
+                    Text(stringResource(R.string.action_cancel), color = glass.textSecondary)
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -448,6 +486,9 @@ fun PostFeedCard(
     onReport: () -> Unit,
     onBlock: () -> Unit,
     modifier: Modifier = Modifier,
+    isOwnPost: Boolean = false,
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     val glass = SumerTheme.glass
     val context = LocalContext.current
@@ -497,16 +538,31 @@ fun PostFeedCard(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    containerColor = glass.glassElevated.copy(alpha = 0.96f),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_report), color = glass.textPrimary) },
-                        onClick = { menuExpanded = false; onReport() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_block), color = glass.destructive) },
-                        onClick = { menuExpanded = false; onBlock() },
-                    )
+                    if (isOwnPost) {
+                        if (onEdit != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_edit), color = glass.textPrimary) },
+                                onClick = { menuExpanded = false; onEdit() },
+                            )
+                        }
+                        if (onDelete != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_delete), color = glass.destructive) },
+                                onClick = { menuExpanded = false; onDelete() },
+                            )
+                        }
+                    } else {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_report), color = glass.textPrimary) },
+                            onClick = { menuExpanded = false; onReport() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_block), color = glass.destructive) },
+                            onClick = { menuExpanded = false; onBlock() },
+                        )
+                    }
                 }
             }
         }

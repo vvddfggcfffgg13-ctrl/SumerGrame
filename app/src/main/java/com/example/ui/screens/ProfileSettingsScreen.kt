@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -97,6 +98,8 @@ fun ProfileScreen(
     onCommentPost: (Post) -> Unit,
     onReportPost: (Post) -> Unit,
     onBlockUser: (String) -> Unit,
+    onEditPost: (Post, String) -> Unit = { _, _ -> },
+    onDeletePost: (Post) -> Unit = {},
     onShowMessage: (String) -> Unit,
     contentBottomPadding: Dp = 100.dp,
 ) {
@@ -104,6 +107,7 @@ fun ProfileScreen(
     var tab by remember { mutableIntStateOf(0) }
     var showEditSheet by remember { mutableStateOf(false) }
     var followSheetTitle by remember { mutableStateOf<String?>(null) }
+    var editTargetPost by remember { mutableStateOf<Post?>(null) }
 
     Column(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
         SumerTopHeader(
@@ -125,9 +129,10 @@ fun ProfileScreen(
             item {
                 // Cover + Avatar Header
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    if (!profile?.coverUrl.isNullOrBlank()) {
+                    val coverUrl = profile?.coverUrl
+                    if (!coverUrl.isNullOrBlank()) {
                         AsyncImage(
-                            model = profile?.coverUrl,
+                            model = coverUrl,
                             contentDescription = "Cover image",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().height(150.dp),
@@ -180,9 +185,10 @@ fun ProfileScreen(
                         )
                     }
 
-                    if (!profile?.bio.isNullOrBlank()) {
+                    val bioText = profile?.bio
+                    if (!bioText.isNullOrBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Text(profile?.bio.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = glass.textSecondary)
+                        Text(bioText, style = MaterialTheme.typography.bodyMedium, color = glass.textSecondary)
                     }
 
                     Spacer(Modifier.height(14.dp))
@@ -231,16 +237,54 @@ fun ProfileScreen(
                     Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                         PostFeedCard(
                             post = post,
+                            isOwnPost = post.authorId == profile?.id,
                             onLike = { onLikePost(post) },
                             onSave = { onSavePost(post) },
                             onComment = { onCommentPost(post) },
                             onReport = { onReportPost(post) },
                             onBlock = { onBlockUser(post.authorId) },
+                            onEdit = { editTargetPost = post },
+                            onDelete = { onDeletePost(post) },
                         )
                     }
                 }
             }
         }
+    }
+
+    editTargetPost?.let { post ->
+        var editedText by remember(post.id) { mutableStateOf(post.content) }
+        AlertDialog(
+            onDismissRequest = { editTargetPost = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text(stringResource(R.string.action_edit), color = glass.textPrimary) },
+            text = {
+                GlassTextField(
+                    value = editedText,
+                    onValueChange = { editedText = it },
+                    label = stringResource(R.string.create_caption_hint),
+                    singleLine = false,
+                    maxLines = 5,
+                    testTag = "profile_edit_post_input",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val trimmed = editedText.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onEditPost(post, trimmed)
+                            editTargetPost = null
+                        }
+                    },
+                ) { Text(stringResource(R.string.profile_save_changes), color = glass.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editTargetPost = null }) {
+                    Text(stringResource(R.string.action_cancel), color = glass.textSecondary)
+                }
+            },
+        )
     }
 
     if (showEditSheet && profile != null) {

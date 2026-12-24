@@ -29,6 +29,20 @@ jobs:
       - name: Grant execute permission
         run: chmod +x gradlew
 
+      - name: Restore debug keystore
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Inject Supabase anon key from GitHub Secrets
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -n "$SUPABASE_ANON_KEY" ]; then
+            echo "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" > .env
+          fi
+
       - name: Build Debug APK
         run: ./gradlew assembleDebug
 

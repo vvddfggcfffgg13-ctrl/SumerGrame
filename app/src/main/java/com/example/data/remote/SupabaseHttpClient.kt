@@ -38,6 +38,9 @@ class SupabaseHttpClient(
     var currentSession: AuthSession? = sessionStore.loadSession()
         private set
 
+    @Volatile
+    var onSessionRefreshed: ((String) -> Unit)? = null
+
     fun updateSession(session: AuthSession?) {
         currentSession = session
         if (session == null) sessionStore.clearSession() else sessionStore.saveSession(session)
@@ -80,6 +83,7 @@ class SupabaseHttpClient(
             when (val refreshed = refreshTokenInternal(latest.refreshToken)) {
                 is AppResult.Success -> {
                     updateSession(refreshed.data)
+                    onSessionRefreshed?.invoke(refreshed.data.accessToken)
                     refreshed.data.accessToken
                 }
                 is AppResult.Error -> {
@@ -229,12 +233,21 @@ class SupabaseHttpClient(
             .applySupabaseAuth(token)
             .delete()
             .build()
-        runCatching {
-            okHttp.newCall(request).execute().use { resp ->
-                if (resp.isSuccessful) AppResult.Success(Unit)
-                else AppResult.Error(extractErrorMessage(resp.body?.string(), resp.code), resp.code)
-            }
-        }.getOrElse { AppResult.Error(friendlyNetworkError(it)) }
+        val executeDelete: (Request) -> AppResult<Unit> = { req ->
+            runCatching {
+                okHttp.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) AppResult.Success(Unit)
+                    else AppResult.Error(extractErrorMessage(resp.body?.string(), resp.code), resp.code)
+                }
+            }.getOrElse { AppResult.Error(friendlyNetworkError(it)) }
+        }
+        val first = executeDelete(request)
+        if (first is AppResult.Error && first.code == 401) {
+            val refreshed = ensureFreshToken(forceRefresh = true) ?: return@withContext first
+            executeDelete(request.newBuilder().header("Authorization", "Bearer $refreshed").build())
+        } else {
+            first
+        }
     }
 
     suspend fun invokeFunction(
@@ -266,7 +279,13 @@ class SupabaseHttpClient(
             .applySupabaseAuth(token)
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
-        executeJsonArray(request)
+        val first = executeJsonArray(request)
+        if (first is AppResult.Error && first.code == 401 && currentSession != null) {
+            val refreshed = ensureFreshToken(forceRefresh = true) ?: return@withContext first
+            executeJsonArray(request.newBuilder().header("Authorization", "Bearer $refreshed").build())
+        } else {
+            first
+        }
     }
 
     suspend fun uploadUri(
@@ -320,17 +339,26 @@ class SupabaseHttpClient(
             .addHeader("Content-Type", mimeType)
             .post(bytes.toRequestBody(mimeType.toMediaType()))
             .build()
-        runCatching {
-            okHttp.newCall(request).execute().use { resp ->
-                onProgress(100)
-                if (resp.isSuccessful) {
-                    val publicUrl = "${SupabaseConfig.supabaseUrl}/storage/v1/object/public/$bucket/$safePath"
-                    AppResult.Success(publicUrl)
-                } else {
-                    AppResult.Error(extractErrorMessage(resp.body?.string(), resp.code), resp.code)
+        val executeUpload: (Request) -> AppResult<String> = { req ->
+            runCatching {
+                okHttp.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        onProgress(100)
+                        val publicUrl = "${SupabaseConfig.supabaseUrl}/storage/v1/object/public/$bucket/$safePath"
+                        AppResult.Success(publicUrl)
+                    } else {
+                        AppResult.Error(extractErrorMessage(resp.body?.string(), resp.code), resp.code)
+                    }
                 }
-            }
-        }.getOrElse { AppResult.Error(friendlyNetworkError(it)) }
+            }.getOrElse { AppResult.Error(friendlyNetworkError(it)) }
+        }
+        val first = executeUpload(request)
+        if (first is AppResult.Error && first.code == 401) {
+            val refreshed = ensureFreshToken(forceRefresh = true) ?: return@withContext first
+            executeUpload(request.newBuilder().header("Authorization", "Bearer $refreshed").build())
+        } else {
+            first
+        }
     }
 
     private fun executeSessionRequest(request: Request): AppResult<AuthSession> =
@@ -408,6 +436,14 @@ class SupabaseHttpClient(
                     "validation_failed" -> return "Check your email and password."
                     "user_banned" -> return "This account is suspended."
                 }
+                val pgCode = obj.optString("code").uppercase()
+                when (pgCode) {
+                    "23505" -> return "This record already exists."
+                    "23502" -> return "A required database field is missing."
+                    "42501" -> return "Permission denied by security policy."
+                    "42703", "PGRST204" -> return "Database column mismatch with app query."
+                    "22P02" -> return "Invalid data format."
+                }
                 val msg = obj.optString("msg")
                     .ifBlank { obj.optString("message") }
                     .ifBlank { obj.optString("error_description") }
@@ -420,6 +456,7 @@ class SupabaseHttpClient(
                         lower.contains("already registered") -> "Account already exists."
                         lower.contains("invalid api key") -> "Invalid Supabase API key."
                         lower.contains("no api key") -> "Supabase API key missing."
+                        lower.contains("row-level security") -> "Permission denied by security policy."
                         else -> msg
                     }
                 }
@@ -429,6 +466,7 @@ class SupabaseHttpClient(
             401 -> "Session expired or invalid API key."
             403 -> "Access denied."
             404 -> "Resource not found."
+            409 -> "This record already exists."
             else -> "Server error ($code)."
         }
     }

@@ -100,6 +100,17 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
         observeCallSignals()
         observeLiveKitState()
+        observeRealtimeNotifications()
+    }
+
+    private fun observeRealtimeNotifications() {
+        viewModelScope.launch {
+            container.realtimeClient.dbEvents.collect { evt ->
+                if (evt.table == "notifications" && _authState.value.isAuthenticated) {
+                    refreshNotifications()
+                }
+            }
+        }
     }
 
     private fun observeCallSignals() {
@@ -125,7 +136,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                         }
                     }
                     "reject", "hangup" -> {
-                        if (_callSession.value.callId == signal.callId || _callSession.value.phase != CallPhase.IDLE) {
+                        if (signal.callId.isNotBlank() && _callSession.value.callId == signal.callId) {
                             endVoiceCall(sendSignal = false)
                         }
                     }
@@ -189,6 +200,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                         is SignUpOutcome.SignedIn -> {
                             _authState.value = AuthUiState(isAuthenticated = true, keyConfigured = SupabaseConfig.isConfigured)
                             refreshProfile()
+                            refreshNotifications()
                         }
                         SignUpOutcome.EmailVerificationRequired -> {
                             _authState.value = _authState.value.copy(
@@ -228,14 +240,20 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun refreshProfile() {
         val uid = container.authProfileRepo.currentUserId ?: return
         viewModelScope.launch {
-            when (val res = container.authProfileRepo.getProfile(uid)) {
+            val res = when (val first = container.authProfileRepo.getProfile(uid)) {
+                is AppResult.Success -> first
+                is AppResult.Error -> {
+                    if (first.code == 404) container.authProfileRepo.ensureProfileRowForCurrentUser()
+                    else first
+                }
+            }
+            when (res) {
                 is AppResult.Success -> _myProfile.value = res.data
                 is AppResult.Error -> {
-                    _myProfile.value = Profile(
-                        id = uid,
-                        username = container.authProfileRepo.currentSession?.email?.substringBefore("@").orEmpty().ifBlank { "member" },
-                        displayName = container.authProfileRepo.currentSession?.email?.substringBefore("@").orEmpty().ifBlank { "SumerGram Member" },
-                    )
+                    if (_myProfile.value == null) {
+                        val fallback = container.authProfileRepo.currentSession?.email?.substringBefore("@").orEmpty().ifBlank { "member" }
+                        _myProfile.value = Profile(id = uid, username = fallback, displayName = fallback)
+                    }
                 }
             }
         }
@@ -271,8 +289,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun markAllNotificationsRead() {
         viewModelScope.launch {
+            val before = _notifications.value
+            _notifications.value = before.map { it.copy(isRead = true) }
             container.messagingRepo.markAllNotificationsRead()
-            _notifications.value = _notifications.value.map { it.copy(isRead = true) }
         }
     }
 
@@ -304,7 +323,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setPrivateAccount(enabled: Boolean) {
-        viewModelScope.launch { container.preferences.setPrivateAccount(enabled) }
+        viewModelScope.launch {
+            container.preferences.setPrivateAccount(enabled)
+            container.authProfileRepo.setPrivateAccount(enabled)
+        }
     }
 
     fun toggleBlockUser(userId: String) {
@@ -377,18 +399,29 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun joinLiveKitAudio(roomName: String) {
+        val activeCallId = _callSession.value.callId
+        if (activeCallId.isBlank()) return
         viewModelScope.launch {
             _callSession.value = _callSession.value.copy(phase = CallPhase.CONNECTING, statusMessage = null)
             val displayName = _myProfile.value?.displayName ?: "SumerGram User"
             when (val tokenRes = container.callDiagnosticsRepo.fetchLiveKitToken(roomName, displayName)) {
                 is AppResult.Error -> {
-                    _callSession.value = _callSession.value.copy(
-                        phase = CallPhase.FAILED,
-                        statusMessage = tokenRes.message,
-                    )
+                    if (_callSession.value.callId == activeCallId && _callSession.value.phase != CallPhase.IDLE) {
+                        _callSession.value = _callSession.value.copy(
+                            phase = CallPhase.FAILED,
+                            statusMessage = tokenRes.message,
+                        )
+                    }
                 }
                 is AppResult.Success -> {
+                    if (_callSession.value.callId != activeCallId || _callSession.value.phase == CallPhase.IDLE) {
+                        return@launch
+                    }
                     val result = container.liveKitManager.connectAudioRoom(tokenRes.data.url, tokenRes.data.token)
+                    if (_callSession.value.callId != activeCallId || _callSession.value.phase == CallPhase.IDLE) {
+                        container.liveKitManager.disconnect()
+                        return@launch
+                    }
                     if (result.isSuccess) {
                         _callSession.value = _callSession.value.copy(phase = CallPhase.CONNECTED, statusMessage = null)
                         startCallTimer()

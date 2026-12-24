@@ -29,13 +29,16 @@ import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +66,7 @@ import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreScreen(
     query: String,
@@ -81,6 +85,7 @@ fun ExploreScreen(
 ) {
     val glass = SumerTheme.glass
     var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedPost by remember { mutableStateOf<Post?>(null) }
     val tabs = listOf(
         stringResource(R.string.explore_tab_posts),
         stringResource(R.string.explore_tab_people),
@@ -133,7 +138,8 @@ fun ExploreScreen(
                                     modifier = Modifier
                                         .aspectRatio(1f)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(glass.glassFill),
+                                        .background(glass.glassFill)
+                                        .clickable { selectedPost = post },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (!post.mediaUrl.isNullOrBlank()) {
@@ -250,6 +256,46 @@ fun ExploreScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    selectedPost?.let { post ->
+        ModalBottomSheet(
+            onDismissRequest = { selectedPost = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LiquidAvatar(post.author?.avatarUrl, post.author?.displayName ?: "S", size = 38.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(post.author?.displayName ?: "SumerGram User", style = MaterialTheme.typography.titleSmall, color = glass.textPrimary)
+                        Text("@${post.author?.username ?: "member"}", style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                    }
+                }
+                if (!post.mediaUrl.isNullOrBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    if (post.mediaType == MediaType.VIDEO) {
+                        com.example.media.Media3VideoPlayer(videoUrl = post.mediaUrl, aspectRatio = 4f / 5f)
+                    } else {
+                        AsyncImage(
+                            model = post.mediaUrl,
+                            contentDescription = post.content,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(RoundedCornerShape(16.dp)),
+                        )
+                    }
+                }
+                if (post.content.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(post.content, style = MaterialTheme.typography.bodyLarge, color = glass.textPrimary)
                 }
             }
         }

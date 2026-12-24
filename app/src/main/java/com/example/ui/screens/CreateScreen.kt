@@ -177,6 +177,7 @@ fun CreateScreen(
                                 if (ok) {
                                     channelName = ""
                                     channelDesc = ""
+                                    channelPrivate = false
                                     onShowMessage(channelSuccessMsg)
                                     onSuccessNavigateHome()
                                 } else {

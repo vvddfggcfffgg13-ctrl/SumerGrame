@@ -22,6 +22,7 @@
     <string name="auth_create_account_link">Create Account</string>
     <string name="auth_have_account_link">Already have an account? Login</string>
     <string name="auth_forgot_password">Forgot password?</string>
+    <string name="auth_reset_title">Reset Password</string>
     <string name="auth_send_reset">Send reset link</string>
     <string name="auth_back_to_login">Back to sign in</string>
     <string name="auth_check_email">Confirmation email sent. Check your inbox.</string>
@@ -106,6 +107,9 @@
     <string name="chat_members_title">Members</string>
     <string name="chat_invite_title">Invite member</string>
     <string name="chat_invite_hint">Enter username to invite</string>
+    <string name="action_leave_channel">Leave channel</string>
+    <string name="document_open_label">Document</string>
+    <string name="emoji_picker_title">Emoji</string>
 
     <!-- Voice Calls -->
     <string name="call_voice_only">SumerGram Voice</string>

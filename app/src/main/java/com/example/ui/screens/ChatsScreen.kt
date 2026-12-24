@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -30,16 +31,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
@@ -59,8 +67,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -242,6 +252,7 @@ fun ChatsInboxScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DirectChatScreen(
     conversation: Conversation,
@@ -269,7 +280,15 @@ fun DirectChatScreen(
     val glass = SumerTheme.glass
     val context = LocalContext.current
     var draft by remember(editTarget?.id) { mutableStateOf(editTarget?.content.orEmpty()) }
+    var showEmojiPicker by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     val micDeniedMsg = stringResource(R.string.chat_voice_permission_needed)
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
 
     val audioPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onStartVoiceRecord() else onPermissionDeniedMessage(micDeniedMsg)
@@ -322,6 +341,7 @@ fun DirectChatScreen(
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -383,6 +403,40 @@ fun DirectChatScreen(
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
                                     )
+                                }
+                                msg.mediaType == MediaType.DOCUMENT && !msg.mediaUrl.isNullOrBlank() -> {
+                                    val docUrl = msg.mediaUrl
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background((if (isMine) Color.Black else glass.accent).copy(alpha = 0.14f))
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clickable {
+                                                if (docUrl.startsWith("https://", ignoreCase = true)) {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(docUrl)))
+                                                    }
+                                                }
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Description,
+                                            contentDescription = stringResource(R.string.document_open_label),
+                                            tint = if (isMine) Color.White else glass.accent,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = msg.content.ifBlank { stringResource(R.string.document_open_label) },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isMine) Color.White else glass.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                             if (msg.content.isNotBlank() && msg.mediaType != MediaType.AUDIO) {
@@ -455,13 +509,16 @@ fun DirectChatScreen(
             }
         }
 
+        // Composer Hairline Divider
+        Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(glass.hairline))
+
         // Composer Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(glass.glassElevated.copy(alpha = 0.92f))
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isRecording) {
@@ -495,6 +552,9 @@ fun DirectChatScreen(
                     Icon(Icons.Rounded.Stop, contentDescription = "Send voice note", tint = glass.accent)
                 }
             } else {
+                IconButton(onClick = { showEmojiPicker = true }, modifier = Modifier.testTag("chat_emoji_button")) {
+                    Icon(Icons.Outlined.SentimentSatisfied, contentDescription = stringResource(R.string.emoji_picker_title), tint = glass.textSecondary)
+                }
                 IconButton(onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
                     Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Send media", tint = glass.textSecondary)
                 }
@@ -533,6 +593,19 @@ fun DirectChatScreen(
             }
         }
     }
+
+    if (showEmojiPicker) {
+        ModalBottomSheet(
+            onDismissRequest = { showEmojiPicker = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            EmojiPickerSheetContent(
+                onSelectEmoji = { emoji ->
+                    draft += emoji
+                },
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -547,6 +620,7 @@ fun ChannelRoomScreen(
     onTogglePin: (ChannelMessage) -> Unit,
     onInviteMember: (String, (Boolean, String?) -> Unit) -> Unit,
     onUpdateRole: (ChannelMember, ChannelRole) -> Unit,
+    onLeaveChannel: () -> Unit = {},
     error: String? = null,
 ) {
     BackHandler { onBack() }
@@ -555,6 +629,13 @@ fun ChannelRoomScreen(
     var draft by remember { mutableStateOf("") }
     var showMembersSheet by remember { mutableStateOf(false) }
     var showInviteDialog by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
 
     val canModerate = channel.myRole in setOf(ChannelRole.OWNER, ChannelRole.ADMIN, ChannelRole.MODERATOR) ||
         channel.ownerId == myUserId
@@ -621,6 +702,7 @@ fun ChannelRoomScreen(
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -669,6 +751,7 @@ fun ChannelRoomScreen(
             }
         }
 
+        Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(glass.hairline))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -727,6 +810,27 @@ fun ChannelRoomScreen(
                         }
                     }
                 }
+                if (channel.ownerId != myUserId) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(glass.hairline))
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(
+                        onClick = {
+                            showMembersSheet = false
+                            onLeaveChannel()
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("channel_leave_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Logout,
+                            contentDescription = null,
+                            tint = glass.destructive,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_leave_channel), color = glass.destructive)
+                    }
+                }
                 Spacer(Modifier.height(20.dp))
             }
         }
@@ -763,5 +867,77 @@ fun ChannelRoomScreen(
                 TextButton(onClick = { showInviteDialog = false }) { Text(stringResource(R.string.action_cancel), color = glass.textSecondary) }
             },
         )
+    }
+}
+
+private val EMOJI_CATEGORIES = listOf(
+    "Smileys" to listOf(
+        "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
+        "😊", "😇", "🙂", "😉", "😌", "😍", "🥰", "😘",
+        "😋", "😎", "🤩", "🥳", "😏", "🤔", "🤗", "🤭",
+        "😐", "😴", "😔", "🥺", "😢", "😭", "😤", "😡",
+    ),
+    "Gestures" to listOf(
+        "👍", "👎", "👏", "🙌", "🤝", "🙏", "✌️", "🤞",
+        "👌", "🤌", "💪", "👋", "🫶", "❤️", "🧡", "💛",
+        "💚", "💙", "💜", "🖤", "🤍", "🔥", "✨", "⭐",
+        "💯", "🎉", "🎊", "🚀", "💎", "🌙", "☀️", "⚡",
+    ),
+    "Media" to listOf(
+        "📷", "🎥", "🎙️", "🎧", "🎵", "🎶", "📞", "💬",
+        "📝", "📌", "📎", "📁", "🔗", "🔒", "🔔", "⏰",
+        "☕", "🍵", "🍕", "🍔", "🍰", "🌹", "🌿", "🌊",
+    ),
+)
+
+@Composable
+private fun EmojiPickerSheetContent(
+    onSelectEmoji: (String) -> Unit,
+) {
+    val glass = SumerTheme.glass
+    var selectedCategory by remember { mutableIntStateOf(0) }
+    val emojis = EMOJI_CATEGORIES[selectedCategory].second
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 24.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.emoji_picker_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = glass.textPrimary,
+        )
+        Spacer(Modifier.height(10.dp))
+        SumerSegmentedControl(
+            options = EMOJI_CATEGORIES.map { it.first },
+            selectedIndex = selectedCategory,
+            onSelect = { selectedCategory = it },
+            testTagPrefix = "emoji_cat",
+        )
+        Spacer(Modifier.height(12.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(8),
+            modifier = Modifier.fillMaxWidth().height(216.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            gridItems(emojis) { emoji ->
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelectEmoji(emoji) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = emoji,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+            }
+        }
     }
 }

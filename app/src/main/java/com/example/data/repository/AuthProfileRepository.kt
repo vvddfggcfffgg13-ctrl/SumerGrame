@@ -137,14 +137,43 @@ class AuthProfileRepository(
         http.updateSession(null)
     }
 
+    suspend fun ensureProfileRowForCurrentUser(): AppResult<Profile> {
+        val session = currentSession ?: return AppResult.Error("Please sign in first.", 401)
+        val existing = getProfile(session.userId)
+        if (existing is AppResult.Success) return existing
+
+        val userMeta = (http.authGet("user", useBearer = true) as? AppResult.Success)?.data
+            ?.optJSONObject("user_metadata")
+        val baseUsername = userMeta?.optAnyString("username")
+            ?.ifBlank { session.email.substringBefore("@") }
+            ?.lowercase()
+            ?.replace(Regex("[^a-z0-9_]"), "")
+            ?.take(20)
+            ?.ifBlank { "user" } ?: "user"
+        val displayName = userMeta?.optAnyString("display_name", "full_name")
+            ?.ifBlank { baseUsername } ?: baseUsername
+
+        ensureProfileRow(session.userId, baseUsername, displayName)
+        return getProfile(session.userId)
+    }
+
     private suspend fun ensureProfileRow(userId: String, username: String, displayName: String) {
         val existing = getProfile(userId)
         if (existing is AppResult.Success) return
+        val cleanUser = username.trim().lowercase().replace(Regex("[^a-z0-9_]"), "").ifBlank { "user" }
         val body = JSONObject()
             .put("id", userId)
-            .put("username", username)
-            .put("display_name", displayName)
-        http.restPost("profiles", body, prefer = "resolution=merge-duplicates,return=representation")
+            .put("username", cleanUser)
+            .put("display_name", displayName.trim().ifBlank { cleanUser })
+        val res = http.restPost("profiles", body, prefer = "resolution=merge-duplicates,return=representation")
+        if (res is AppResult.Error && res.code == 409) {
+            val fallbackUser = "${cleanUser.take(18)}_${userId.take(4)}"
+            val retryBody = JSONObject()
+                .put("id", userId)
+                .put("username", fallbackUser)
+                .put("display_name", displayName.trim().ifBlank { cleanUser })
+            http.restPost("profiles", retryBody, prefer = "resolution=merge-duplicates,return=representation")
+        }
     }
 
     suspend fun getProfile(userId: String): AppResult<Profile> {
@@ -163,15 +192,19 @@ class AuthProfileRepository(
     }
 
     suspend fun getProfilesByIds(ids: Set<String>): Map<String, Profile> {
-        if (ids.isEmpty()) return emptyMap()
-        val joined = ids.joinToString(",") { "\"${it.replace("\"", "")}\"" }
-        val query = "id=in.(${SupabaseConfig.encodeQuery(joined)})&select=*"
-        val res = http.restGetArray("profiles", query)
-        if (res !is AppResult.Success) return emptyMap()
+        val safeIds = ids.map { it.trim().replace(Regex("[^a-zA-Z0-9_-]"), "") }.filter { it.isNotBlank() }.distinct()
+        if (safeIds.isEmpty()) return emptyMap()
         val map = mutableMapOf<String, Profile>()
-        for (i in 0 until res.data.length()) {
-            val p = parseProfile(res.data.getJSONObject(i))
-            map[p.id] = p
+        safeIds.chunked(50).forEach { chunk ->
+            val joined = chunk.joinToString(",")
+            val query = "id=in.(${SupabaseConfig.encodeQuery(joined)})&select=*"
+            val res = http.restGetArray("profiles", query)
+            if (res is AppResult.Success) {
+                for (i in 0 until res.data.length()) {
+                    val p = parseProfile(res.data.getJSONObject(i))
+                    map[p.id] = p
+                }
+            }
         }
         return map
     }
@@ -252,7 +285,7 @@ class AuthProfileRepository(
                 .put("follower_id", me)
                 .put("following_id", targetUserId)
             when (val r = http.restPost("follows", body)) {
-                is AppResult.Error -> r
+                is AppResult.Error -> if (r.code == 409) AppResult.Success(true) else r
                 is AppResult.Success -> AppResult.Success(true)
             }
         }
@@ -286,6 +319,15 @@ class AuthProfileRepository(
         val uid = currentUserId ?: return
         val body = JSONObject().put("is_online", online)
         http.restPatch("profiles", "id=eq.${SupabaseConfig.encodeQuery(uid)}", body)
+    }
+
+    suspend fun setPrivateAccount(isPrivate: Boolean): AppResult<Unit> {
+        val uid = currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        val body = JSONObject().put("is_private", isPrivate)
+        return when (val r = http.restPatch("profiles", "id=eq.${SupabaseConfig.encodeQuery(uid)}", body)) {
+            is AppResult.Error -> r
+            is AppResult.Success -> AppResult.Success(Unit)
+        }
     }
 
     suspend fun submitReport(targetType: String, targetId: String, reason: String): AppResult<Unit> {

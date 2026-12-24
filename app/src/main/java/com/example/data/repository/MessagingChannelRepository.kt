@@ -19,6 +19,10 @@ import com.example.domain.MediaType
 import com.example.domain.NotificationKind
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 class MessagingChannelRepository(
@@ -44,6 +48,8 @@ class MessagingChannelRepository(
                     val obj = res.data.getJSONObject(i)
                     val u1 = obj.optAnyString("user1_id", "participant_one", "sender_id", "created_by")
                     val u2 = obj.optAnyString("user2_id", "participant_two", "receiver_id", "peer_id")
+                    // Safety net: never expose conversations where the current user is not a participant
+                    if (u1.isNotBlank() && u2.isNotBlank() && u1 != me && u2 != me) continue
                     val peerId = if (u1 == me) u2 else u1
                     if (peerId.isNotBlank()) peerIds.add(peerId)
                     raw.add(
@@ -57,7 +63,7 @@ class MessagingChannelRepository(
                     )
                 }
                 val profileMap = profiles.getProfilesByIds(peerIds)
-                AppResult.Success(raw.map { it.copy(peer = profileMap[it.peerId]) })
+                AppResult.Success(raw.distinctBy { it.id }.map { it.copy(peer = profileMap[it.peerId]) })
             }
         }
     }
@@ -72,13 +78,32 @@ class MessagingChannelRepository(
             .put("user1_id", me)
             .put("user2_id", peerId)
         return when (val res = http.restPost("conversations", body)) {
-            is AppResult.Error -> res
+            is AppResult.Error -> {
+                if (res.code == 409) {
+                    val retry = (fetchConversations() as? AppResult.Success)?.data
+                        ?.firstOrNull { it.peerId == peerId }
+                    if (retry != null) AppResult.Success(retry) else res
+                } else res
+            }
             is AppResult.Success -> {
                 val id = if (res.data.length() > 0) res.data.getJSONObject(0).optAnyString("id") else UUID.randomUUID().toString()
                 val peer = (profiles.getProfile(peerId) as? AppResult.Success)?.data
                 AppResult.Success(Conversation(id = id, peerId = peerId, peer = peer))
             }
         }
+    }
+
+    private suspend fun touchConversationLastMessage(conversationId: String, preview: String) {
+        val patch = JSONObject()
+            .put("last_message", preview.take(120))
+            .put("updated_at", isoNow())
+        http.restPatch("conversations", "id=eq.${SupabaseConfig.encodeQuery(conversationId)}", patch)
+    }
+
+    private fun isoNow(): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+        sdf.timeZone = TimeZone.getTimeZone("UTC")
+        return sdf.format(Date())
     }
 
     suspend fun fetchMessages(conversationId: String): AppResult<List<ChatMessage>> {
@@ -111,7 +136,8 @@ class MessagingChannelRepository(
             is AppResult.Error -> res
             is AppResult.Success -> {
                 val msg = if (res.data.length() > 0) parseChatMessage(res.data.getJSONObject(0))
-                else ChatMessage(id = UUID.randomUUID().toString(), conversationId = conversationId, senderId = me, content = text.trim())
+                else ChatMessage(id = UUID.randomUUID().toString(), conversationId = conversationId, senderId = me, content = text.trim(), createdAt = isoNow())
+                touchConversationLastMessage(conversationId, text.trim())
                 AppResult.Success(msg)
             }
         }
@@ -146,7 +172,8 @@ class MessagingChannelRepository(
             is AppResult.Error -> res
             is AppResult.Success -> {
                 val msg = if (res.data.length() > 0) parseChatMessage(res.data.getJSONObject(0))
-                else ChatMessage(id = UUID.randomUUID().toString(), conversationId = conversationId, senderId = me, mediaUrl = url, mediaType = mediaKind)
+                else ChatMessage(id = UUID.randomUUID().toString(), conversationId = conversationId, senderId = me, mediaUrl = url, mediaType = mediaKind, createdAt = isoNow())
+                touchConversationLastMessage(conversationId, caption.trim().ifBlank { mediaKind.name.lowercase().replaceFirstChar { it.uppercase() } })
                 AppResult.Success(msg)
             }
         }
@@ -177,7 +204,8 @@ class MessagingChannelRepository(
             is AppResult.Error -> res
             is AppResult.Success -> {
                 val msg = if (res.data.length() > 0) parseChatMessage(res.data.getJSONObject(0))
-                else ChatMessage(id = UUID.randomUUID().toString(), conversationId = conversationId, senderId = me, mediaUrl = url, mediaType = MediaType.AUDIO, durationSec = durationSec)
+                else ChatMessage(id = UUID.randomUUID().toString(), conversationId = conversationId, senderId = me, mediaUrl = url, mediaType = MediaType.AUDIO, durationSec = durationSec, createdAt = isoNow())
+                touchConversationLastMessage(conversationId, "Voice message (${durationSec}s)")
                 AppResult.Success(msg)
             }
         }
@@ -219,14 +247,17 @@ class MessagingChannelRepository(
                     val obj = res.data.getJSONObject(i)
                     val id = obj.optAnyString("id")
                     val role = membershipMap[id]
+                    val isPrivate = obj.optAnyBool("is_private", "private")
+                    val ownerId = obj.optAnyString("owner_id", "created_by")
+                    if (isPrivate && role == null && ownerId != me) continue
                     list.add(
                         Channel(
                             id = id,
                             name = obj.optAnyString("name", "title").ifBlank { "Channel" },
                             description = obj.optAnyString("description", "bio"),
                             avatarUrl = obj.optNullableString("avatar_url", "image_url"),
-                            isPrivate = obj.optAnyBool("is_private", "private"),
-                            ownerId = obj.optAnyString("owner_id", "created_by"),
+                            isPrivate = isPrivate,
+                            ownerId = ownerId,
                             membersCount = obj.optAnyInt("members_count"),
                             myRole = role,
                             isMember = role != null,
@@ -234,7 +265,7 @@ class MessagingChannelRepository(
                         )
                     )
                 }
-                AppResult.Success(list)
+                AppResult.Success(list.distinctBy { it.id })
             }
         }
     }
@@ -264,10 +295,13 @@ class MessagingChannelRepository(
                 val obj = if (res.data.length() > 0) res.data.getJSONObject(0) else JSONObject()
                 val channelId = obj.optAnyString("id")
                 if (channelId.isNotBlank()) {
-                    http.restPost(
+                    val memberRes = http.restPost(
                         "channel_members",
                         JSONObject().put("channel_id", channelId).put("user_id", me).put("role", "owner"),
                     )
+                    if (memberRes is AppResult.Error && memberRes.code != 409) {
+                        return memberRes
+                    }
                 }
                 AppResult.Success(
                     Channel(
@@ -294,12 +328,21 @@ class MessagingChannelRepository(
         }
     }
 
+    suspend fun leaveChannel(channelId: String): AppResult<Unit> {
+        val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        val q = "channel_id=eq.${SupabaseConfig.encodeQuery(channelId)}&user_id=eq.${SupabaseConfig.encodeQuery(me)}"
+        return http.restDelete("channel_members", q)
+    }
+
     suspend fun inviteMemberByUsername(channelId: String, username: String): AppResult<Unit> {
-        val found = (profiles.searchProfiles(username.trim(), limit = 1) as? AppResult.Success)?.data?.firstOrNull()
-            ?: return AppResult.Error("User '@$username' not found.")
+        val clean = username.trim().removePrefix("@")
+        if (clean.isBlank()) return AppResult.Error("Enter a valid username.")
+        val found = (profiles.searchProfiles(clean, limit = 15) as? AppResult.Success)?.data
+            ?.firstOrNull { it.username.equals(clean, ignoreCase = true) }
+            ?: return AppResult.Error("User '@$clean' not found.")
         val body = JSONObject().put("channel_id", channelId).put("user_id", found.id).put("role", "member")
         return when (val r = http.restPost("channel_members", body)) {
-            is AppResult.Error -> r
+            is AppResult.Error -> if (r.code == 409) AppResult.Success(Unit) else r
             is AppResult.Success -> AppResult.Success(Unit)
         }
     }
@@ -397,6 +440,7 @@ class MessagingChannelRepository(
                         content = text.trim(),
                         mediaUrl = mediaUrl,
                         mediaType = if (mediaUrl == null) MediaType.TEXT else if (isVideo) MediaType.VIDEO else MediaType.IMAGE,
+                        createdAt = isoNow(),
                     )
                 )
             }

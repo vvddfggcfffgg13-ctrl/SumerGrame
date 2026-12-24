@@ -1,10 +1,15 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -102,7 +107,7 @@ class MainActivity : ComponentActivity() {
 
             val baseContext = LocalContext.current
             val localizedContext = remember(baseContext, prefs.languageCode) {
-                val locale = Locale(prefs.languageCode)
+                val locale = Locale.forLanguageTag(prefs.languageCode)
                 Locale.setDefault(locale)
                 val config = Configuration(baseContext.resources.configuration).apply {
                     setLocale(locale)
@@ -169,6 +174,24 @@ private fun SumerGramRoot(
     val inboxError by messagingVm.error.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val appContext = LocalContext.current
+    val micDeniedMsg = stringResource(R.string.chat_voice_permission_needed)
+    var pendingCallPeer by remember { mutableStateOf<com.example.domain.Profile?>(null) }
+    val callAudioPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val peer = pendingCallPeer
+        pendingCallPeer = null
+        if (granted && peer != null) mainVm.startVoiceCall(peer) else if (!granted) mainVm.showBanner(micDeniedMsg)
+    }
+    val startVoiceCallChecked: (com.example.domain.Profile) -> Unit = { peer ->
+        val granted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            mainVm.startVoiceCall(peer)
+        } else {
+            pendingCallPeer = peer
+            callAudioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     var currentRoute by remember { mutableStateOf(Routes.HOME) }
     var createInitialTab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
@@ -188,6 +211,14 @@ private fun SumerGramRoot(
             socialVm.refreshFeed()
             socialVm.searchExplore()
             messagingVm.refreshInbox()
+        } else {
+            socialVm.reset()
+            messagingVm.reset()
+            currentRoute = Routes.HOME
+            showSettings = false
+            showNotifications = false
+            activeStory = null
+            pendingCommentPost = null
         }
     }
 
@@ -207,6 +238,7 @@ private fun SumerGramRoot(
             state = authState,
             onSignIn = mainVm::signIn,
             onSignUp = mainVm::signUp,
+            onResetPassword = mainVm::resetPassword,
             onClearFeedback = mainVm::clearAuthFeedback,
         )
         return
@@ -258,9 +290,21 @@ private fun SumerGramRoot(
                         onLikePost = socialVm::toggleLike,
                         onSavePost = socialVm::toggleSave,
                         onOpenComments = { socialVm.openComments(it.id) },
-                        onAddComment = socialVm::addComment,
+                        onAddComment = { postId, text ->
+                            socialVm.addComment(postId, text, onError = { err -> mainVm.showBanner(err) })
+                        },
                         onBlockUser = mainVm::toggleBlockUser,
                         onReportPost = { postId, reason -> mainVm.submitReport("post", postId, reason) },
+                        onEditPost = { post, newText ->
+                            socialVm.updatePost(post.id, newText) { ok, err ->
+                                mainVm.showBanner(if (ok) "Post updated" else err)
+                            }
+                        },
+                        onDeletePost = { post ->
+                            socialVm.deletePost(post.id) { ok, err ->
+                                mainVm.showBanner(if (ok) "Post deleted" else err)
+                            }
+                        },
                         onNavigateExplore = { currentRoute = Routes.EXPLORE },
                         externalCommentPost = pendingCommentPost,
                         onExternalCommentHandled = { pendingCommentPost = null },
@@ -280,7 +324,7 @@ private fun SumerGramRoot(
                                 currentRoute = Routes.CHATS
                             }
                         },
-                        onCallUser = mainVm::startVoiceCall,
+                        onCallUser = startVoiceCallChecked,
                         onJoinChannel = { channel ->
                             socialVm.joinChannel(channel) { ok, err ->
                                 mainVm.showBanner(if (ok) "Joined ${channel.name}" else err)
@@ -340,6 +384,16 @@ private fun SumerGramRoot(
                         },
                         onReportPost = { post -> mainVm.submitReport("post", post.id, "Reported from profile") },
                         onBlockUser = mainVm::toggleBlockUser,
+                        onEditPost = { post, newText ->
+                            socialVm.updatePost(post.id, newText) { ok, err ->
+                                mainVm.showBanner(if (ok) "Post updated" else err)
+                            }
+                        },
+                        onDeletePost = { post ->
+                            socialVm.deletePost(post.id) { ok, err ->
+                                mainVm.showBanner(if (ok) "Post deleted" else err)
+                            }
+                        },
                         onShowMessage = mainVm::showBanner,
                         contentBottomPadding = if (isExpanded) 24.dp else 108.dp,
                     )
@@ -400,7 +454,7 @@ private fun SumerGramRoot(
                 recordingSeconds = recordingSeconds,
                 recorderAmplitude = recorderAmplitude,
                 onBack = messagingVm::closeConversation,
-                onStartVoiceCall = mainVm::startVoiceCall,
+                onStartVoiceCall = startVoiceCallChecked,
                 onSendOrEditText = messagingVm::sendOrEditText,
                 onSendAttachment = messagingVm::sendAttachment,
                 onReply = messagingVm::setReplyTarget,
@@ -425,6 +479,11 @@ private fun SumerGramRoot(
                 onTogglePin = messagingVm::togglePinMessage,
                 onInviteMember = messagingVm::inviteMember,
                 onUpdateRole = messagingVm::updateMemberRole,
+                onLeaveChannel = {
+                    messagingVm.leaveActiveChannel { ok, err ->
+                        mainVm.showBanner(if (ok) "Left channel" else err)
+                    }
+                },
                 error = inboxError,
             )
         }
@@ -452,6 +511,8 @@ private fun SumerGramRoot(
                 onRunDiagnostics = mainVm::runDiagnostics,
                 onSignOut = {
                     showSettings = false
+                    socialVm.reset()
+                    messagingVm.reset()
                     mainVm.signOut()
                 },
             )

@@ -10,18 +10,19 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+// Real multi-weight OFL-licensed SF Pro-inspired English & Arabic typefaces
 val InterFontFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter, FontWeight.Medium),
-    Font(R.font.inter, FontWeight.SemiBold),
-    Font(R.font.inter, FontWeight.Bold),
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
 )
 
 val ArabicFontFamily = FontFamily(
-    Font(R.font.noto_sans_arabic, FontWeight.Normal),
-    Font(R.font.noto_sans_arabic, FontWeight.Medium),
-    Font(R.font.noto_sans_arabic, FontWeight.SemiBold),
-    Font(R.font.noto_sans_arabic, FontWeight.Bold),
+    Font(R.font.arabic_regular, FontWeight.Normal),
+    Font(R.font.arabic_medium, FontWeight.Medium),
+    Font(R.font.arabic_semibold, FontWeight.SemiBold),
+    Font(R.font.arabic_bold, FontWeight.Bold),
 )
 
 private val emojiSafeLineStyle = LineHeightStyle(

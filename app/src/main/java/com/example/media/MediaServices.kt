@@ -21,10 +21,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -147,6 +147,7 @@ class LiveKitVoiceManager(private val context: Context) {
 
     suspend fun connectAudioRoom(url: String, token: String): Result<Unit> = runCatching {
         disconnect()
+        _error.value = null
         val newRoom = LiveKit.create(appContext = context)
         room = newRoom
         eventsJob = scope.launch {
@@ -176,7 +177,9 @@ class LiveKitVoiceManager(private val context: Context) {
         newRoom.localParticipant.setCameraEnabled(false)
         _connected.value = true
     }.onFailure {
-        _error.value = it.message ?: "Unable to connect to LiveKit voice room."
+        val msg = it.message ?: "Unable to connect to LiveKit voice room."
+        disconnect()
+        _error.value = msg
     }
 
     suspend fun setMuted(muted: Boolean) {
@@ -229,10 +232,16 @@ fun Media3VideoPlayer(
         }
     }
 
+    var hasError by remember(videoUrl) { mutableStateOf(false) }
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 onBufferingChanged(playbackState == Player.STATE_BUFFERING)
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                hasError = true
+                onBufferingChanged(false)
             }
         }
         exoPlayer.addListener(listener)
@@ -246,9 +255,18 @@ fun Media3VideoPlayer(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(aspectRatio)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(Color.Black),
+        contentAlignment = Alignment.Center,
     ) {
+        if (hasError) {
+            Text(
+                text = "Video unavailable",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.72f),
+            )
+            return@Box
+        }
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
@@ -281,7 +299,7 @@ fun Media3VideoPlayer(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                    imageVector = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                     contentDescription = if (muted) "Unmute video" else "Mute video",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),
@@ -311,6 +329,8 @@ fun VoiceMessagePlayer(
         }
     }
 
+    var playError by remember(audioUrl) { mutableStateOf(false) }
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -323,6 +343,10 @@ fun VoiceMessagePlayer(
                     exoPlayer.pause()
                     progressMs = 0
                 }
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                playError = true
+                isPlaying = false
             }
         }
         exoPlayer.addListener(listener)
@@ -392,7 +416,7 @@ fun VoiceMessagePlayer(
         Spacer(Modifier.width(10.dp))
         val sec = if (isPlaying) progressMs / 1000 else durationSec
         Text(
-            text = String.format(Locale.US, "%d:%02d", sec / 60, sec % 60),
+            text = if (playError) "!" else String.format(Locale.US, "%d:%02d", sec / 60, sec % 60),
             style = MaterialTheme.typography.labelSmall,
             color = fg.copy(alpha = 0.85f),
         )

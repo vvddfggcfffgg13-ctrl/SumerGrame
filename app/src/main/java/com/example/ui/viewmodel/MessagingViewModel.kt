@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -77,6 +78,9 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
                             refreshInbox()
                         }
                     }
+                    "conversations" -> {
+                        refreshInbox()
+                    }
                     "channel_messages" -> {
                         val active = _activeChannel.value
                         if (active != null && evt.record.optString("channel_id") == active.id) {
@@ -133,12 +137,21 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             when (val res = container.messagingRepo.fetchMessages(conversationId)) {
                 is AppResult.Success -> {
-                    _chatMessages.value = res.data
-                    container.messagingRepo.markConversationRead(conversationId)
+                    if (_activeConversation.value?.id != conversationId) return@launch
+                    _chatMessages.value = res.data.distinctBy { it.id }
+                    if (container.preferences.preferencesFlow.firstOrNull()?.readReceiptsEnabled != false) {
+                        container.messagingRepo.markConversationRead(conversationId)
+                    }
                 }
-                is AppResult.Error -> _error.value = res.message
+                is AppResult.Error -> {
+                    if (_activeConversation.value?.id == conversationId) _error.value = res.message
+                }
             }
         }
+    }
+
+    fun clearError() {
+        _error.value = null
     }
 
     fun setReplyTarget(msg: ChatMessage?) {
@@ -168,8 +181,10 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
             } else {
                 when (val res = container.messagingRepo.sendTextMessage(conv.id, text, replying?.id)) {
                     is AppResult.Success -> {
-                        _chatMessages.value = _chatMessages.value + res.data
+                        _chatMessages.value = (_chatMessages.value + res.data).distinctBy { it.id }
+                        updateConversationPreview(conv.id, text.trim())
                         _replyTarget.value = null
+                        _error.value = null
                     }
                     is AppResult.Error -> _error.value = res.message
                 }
@@ -177,11 +192,21 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    private fun updateConversationPreview(conversationId: String, preview: String) {
+        _conversations.value = _conversations.value.map {
+            if (it.id == conversationId) it.copy(lastMessage = preview.take(120)) else it
+        }
+    }
+
     fun sendAttachment(uri: Uri, mimeType: String, kind: MediaType) {
         val conv = _activeConversation.value ?: return
         viewModelScope.launch {
             when (val res = container.messagingRepo.sendMediaMessage(conv.id, uri, mimeType, kind)) {
-                is AppResult.Success -> _chatMessages.value = _chatMessages.value + res.data
+                is AppResult.Success -> {
+                    _chatMessages.value = (_chatMessages.value + res.data).distinctBy { it.id }
+                    updateConversationPreview(conv.id, kind.name.lowercase().replaceFirstChar { it.uppercase() })
+                    _error.value = null
+                }
                 is AppResult.Error -> _error.value = res.message
             }
         }
@@ -189,9 +214,9 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
 
     fun deleteMessage(message: ChatMessage) {
         viewModelScope.launch {
-            when (container.messagingRepo.deleteMessage(message.id)) {
+            when (val res = container.messagingRepo.deleteMessage(message.id)) {
                 is AppResult.Success -> _chatMessages.value = _chatMessages.value.filterNot { it.id == message.id }
-                is AppResult.Error -> Unit
+                is AppResult.Error -> _error.value = res.message
             }
         }
     }
@@ -228,7 +253,11 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         val recorded = container.voiceRecorder.stopAndReturn() ?: return
         viewModelScope.launch {
             when (val res = container.messagingRepo.sendVoiceFile(conv.id, recorded.first, recorded.second)) {
-                is AppResult.Success -> _chatMessages.value = _chatMessages.value + res.data
+                is AppResult.Success -> {
+                    _chatMessages.value = (_chatMessages.value + res.data).distinctBy { it.id }
+                    updateConversationPreview(conv.id, "Voice message (${recorded.second}s)")
+                    _error.value = null
+                }
                 is AppResult.Error -> _error.value = res.message
             }
             recorded.first.delete()
@@ -259,8 +288,14 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
     private fun refreshActiveChannel(channelId: String) {
         viewModelScope.launch {
             when (val res = container.messagingRepo.fetchChannelMessages(channelId)) {
-                is AppResult.Success -> _channelMessages.value = res.data
-                is AppResult.Error -> _error.value = res.message
+                is AppResult.Success -> {
+                    if (_activeChannel.value?.id == channelId) {
+                        _channelMessages.value = res.data.distinctBy { it.id }
+                    }
+                }
+                is AppResult.Error -> {
+                    if (_activeChannel.value?.id == channelId) _error.value = res.message
+                }
             }
         }
     }
@@ -268,7 +303,11 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
     fun loadChannelMembers(channelId: String) {
         viewModelScope.launch {
             when (val res = container.messagingRepo.fetchChannelMembers(channelId)) {
-                is AppResult.Success -> _channelMembers.value = res.data
+                is AppResult.Success -> {
+                    if (_activeChannel.value?.id == channelId) {
+                        _channelMembers.value = res.data.distinctBy { it.userId }
+                    }
+                }
                 is AppResult.Error -> Unit
             }
         }
@@ -279,8 +318,28 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         if (text.isBlank() && mediaUri == null) return
         viewModelScope.launch {
             when (val res = container.messagingRepo.sendChannelMessage(channel.id, text, mediaUri, isVideo)) {
-                is AppResult.Success -> _channelMessages.value = _channelMessages.value + res.data
+                is AppResult.Success -> {
+                    _channelMessages.value = (_channelMessages.value + res.data).distinctBy { it.id }
+                    _error.value = null
+                }
                 is AppResult.Error -> _error.value = res.message
+            }
+        }
+    }
+
+    fun leaveActiveChannel(onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        val channel = _activeChannel.value ?: return
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.leaveChannel(channel.id)) {
+                is AppResult.Success -> {
+                    _channels.value = _channels.value.filterNot { it.id == channel.id }
+                    closeChannel()
+                    onDone(true, null)
+                }
+                is AppResult.Error -> {
+                    _error.value = res.message
+                    onDone(false, res.message)
+                }
             }
         }
     }
@@ -288,11 +347,11 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
     fun togglePinMessage(msg: ChannelMessage) {
         viewModelScope.launch {
             val next = !msg.isPinned
-            when (container.messagingRepo.togglePinChannelMessage(msg.id, next)) {
+            when (val res = container.messagingRepo.togglePinChannelMessage(msg.id, next)) {
                 is AppResult.Success -> _channelMessages.value = _channelMessages.value.map {
                     if (it.id == msg.id) it.copy(isPinned = next) else it
                 }
-                is AppResult.Error -> Unit
+                is AppResult.Error -> _error.value = res.message
             }
         }
     }
@@ -313,13 +372,27 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
     fun updateMemberRole(member: ChannelMember, role: ChannelRole) {
         val channel = _activeChannel.value ?: return
         viewModelScope.launch {
-            when (container.messagingRepo.updateMemberRole(channel.id, member.userId, role)) {
+            when (val res = container.messagingRepo.updateMemberRole(channel.id, member.userId, role)) {
                 is AppResult.Success -> _channelMembers.value = _channelMembers.value.map {
                     if (it.userId == member.userId) it.copy(role = role) else it
                 }
-                is AppResult.Error -> Unit
+                is AppResult.Error -> _error.value = res.message
             }
         }
+    }
+
+    fun reset() {
+        cancelVoiceRecording()
+        _conversations.value = emptyList()
+        _channels.value = emptyList()
+        _activeConversation.value = null
+        _chatMessages.value = emptyList()
+        _activeChannel.value = null
+        _channelMessages.value = emptyList()
+        _channelMembers.value = emptyList()
+        _replyTarget.value = null
+        _editTarget.value = null
+        _error.value = null
     }
 
     override fun onCleared() {

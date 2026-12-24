@@ -48,6 +48,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.GlassPrimaryButton
@@ -68,6 +70,7 @@ fun AuthScreen(
     state: AuthUiState,
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String, String, String) -> Unit,
+    onResetPassword: (String) -> Unit = {},
     onClearFeedback: () -> Unit,
 ) {
     val glass = SumerTheme.glass
@@ -78,6 +81,7 @@ fun AuthScreen(
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
 
     var displayNameError by remember { mutableStateOf<String?>(null) }
     var usernameError by remember { mutableStateOf<String?>(null) }
@@ -255,7 +259,7 @@ fun AuthScreen(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             Box(
                 modifier = Modifier
@@ -283,6 +287,65 @@ fun AuthScreen(
                     color = glass.accent,
                 )
             }
+
+            if (mode == MinimalAuthMode.LOGIN) {
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable {
+                            onClearFeedback()
+                            showResetDialog = true
+                        }
+                        .padding(horizontal = 16.dp)
+                        .testTag("auth_forgot_password_link"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.auth_forgot_password),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = glass.textSecondary,
+                    )
+                }
+            }
         }
+    }
+
+    if (showResetDialog) {
+        var resetEmail by remember { mutableStateOf(email) }
+        var resetErr by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text(stringResource(R.string.auth_reset_title), color = glass.textPrimary) },
+            text = {
+                GlassTextField(
+                    value = resetEmail,
+                    onValueChange = { resetEmail = it; resetErr = null },
+                    label = stringResource(R.string.auth_email),
+                    leadingIcon = Icons.Outlined.Email,
+                    errorText = resetErr,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    testTag = "auth_reset_email_input",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clean = resetEmail.trim().lowercase()
+                    if (!clean.contains("@") || !clean.contains(".")) {
+                        resetErr = errInvalidEmail
+                    } else {
+                        onResetPassword(clean)
+                        showResetDialog = false
+                    }
+                }) {
+                    Text(stringResource(R.string.action_send), color = glass.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text(stringResource(R.string.action_cancel), color = glass.textSecondary)
+                }
+            },
+        )
     }
 }

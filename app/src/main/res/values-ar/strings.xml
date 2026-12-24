@@ -22,6 +22,7 @@
     <string name="auth_create_account_link">إنشاء حساب</string>
     <string name="auth_have_account_link">لديك حساب بالفعل؟ تسجيل الدخول</string>
     <string name="auth_forgot_password">نسيت كلمة المرور؟</string>
+    <string name="auth_reset_title">استعادة كلمة المرور</string>
     <string name="auth_send_reset">إرسال رابط الاستعادة</string>
     <string name="auth_back_to_login">العودة لتسجيل الدخول</string>
     <string name="auth_check_email">تم إرسال رسالة التأكيد. راجع بريدك.</string>
@@ -106,6 +107,9 @@
     <string name="chat_members_title">الأعضاء</string>
     <string name="chat_invite_title">دعوة عضو</string>
     <string name="chat_invite_hint">أدخل اسم المستخدم للدعوة</string>
+    <string name="action_leave_channel">مغادرة القناة</string>
+    <string name="document_open_label">مستند</string>
+    <string name="emoji_picker_title">الإيموجي</string>
 
     <!-- Voice Calls -->
     <string name="call_voice_only">مكالمة صوتية</string>

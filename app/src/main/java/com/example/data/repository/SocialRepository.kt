@@ -67,21 +67,27 @@ class SocialRepository(
         val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
         val savedIds = fetchMyPostIds("saved_posts", me)
         if (savedIds.isEmpty()) return AppResult.Success(emptyList())
-        val joined = savedIds.joinToString(",") { "\"${it.replace("\"", "")}\"" }
-        val res = http.restGetArray("posts", "id=in.(${SupabaseConfig.encodeQuery(joined)})&select=*&order=created_at.desc")
-        if (res is AppResult.Error) return res
-        val arr = (res as AppResult.Success).data
+        val safeIds = savedIds.map { it.trim().replace(Regex("[^a-zA-Z0-9_-]"), "") }.filter { it.isNotBlank() }.distinct()
         val rawPosts = mutableListOf<Post>()
         val authorIds = mutableSetOf<String>()
-        for (i in 0 until arr.length()) {
-            val p = parsePost(arr.getJSONObject(i))
-            rawPosts.add(p)
-            if (p.authorId.isNotBlank()) authorIds.add(p.authorId)
+        for (chunk in safeIds.chunked(50)) {
+            val joined = chunk.joinToString(",")
+            val res = http.restGetArray("posts", "id=in.(${SupabaseConfig.encodeQuery(joined)})&select=*&order=created_at.desc")
+            if (res is AppResult.Error) return res
+            val arr = (res as AppResult.Success).data
+            for (i in 0 until arr.length()) {
+                val p = parsePost(arr.getJSONObject(i))
+                rawPosts.add(p)
+                if (p.authorId.isNotBlank()) authorIds.add(p.authorId)
+            }
         }
         val profileMap = profiles.getProfilesByIds(authorIds)
         val likedIds = fetchMyPostIds("post_likes", me)
         return AppResult.Success(
-            rawPosts.map { it.copy(author = profileMap[it.authorId], isSaved = true, isLiked = it.id in likedIds) }
+            rawPosts
+                .distinctBy { it.id }
+                .sortedByDescending { it.createdAt }
+                .map { it.copy(author = profileMap[it.authorId], isSaved = true, isLiked = it.id in likedIds) }
         )
     }
 
@@ -134,6 +140,17 @@ class SocialRepository(
         }
     }
 
+    suspend fun updatePost(postId: String, newContent: String): AppResult<Post> {
+        val body = JSONObject().put("content", newContent.trim())
+        return when (val res = http.restPatch("posts", "id=eq.${SupabaseConfig.encodeQuery(postId)}", body)) {
+            is AppResult.Error -> res
+            is AppResult.Success -> {
+                if (res.data.length() > 0) AppResult.Success(parsePost(res.data.getJSONObject(0)))
+                else AppResult.Error("Unable to update post.")
+            }
+        }
+    }
+
     suspend fun deletePost(postId: String): AppResult<Unit> =
         http.restDelete("posts", "id=eq.${SupabaseConfig.encodeQuery(postId)}")
 
@@ -148,7 +165,7 @@ class SocialRepository(
         } else {
             val body = JSONObject().put("post_id", postId).put("user_id", me)
             when (val r = http.restPost("post_likes", body)) {
-                is AppResult.Error -> r
+                is AppResult.Error -> if (r.code == 409) AppResult.Success(true) else r
                 is AppResult.Success -> AppResult.Success(true)
             }
         }
@@ -165,7 +182,7 @@ class SocialRepository(
         } else {
             val body = JSONObject().put("post_id", postId).put("user_id", me)
             when (val r = http.restPost("saved_posts", body)) {
-                is AppResult.Error -> r
+                is AppResult.Error -> if (r.code == 409) AppResult.Success(true) else r
                 is AppResult.Success -> AppResult.Success(true)
             }
         }
@@ -241,6 +258,9 @@ class SocialRepository(
                     val url = obj.optAnyString("media_url", "image_url", "video_url")
                     if (url.isBlank()) continue
                     if (authorId.isNotBlank()) authorIds.add(authorId)
+                    val expiresAt = obj.optAnyString("expires_at")
+                    val createdAt = obj.optAnyString("created_at")
+                    if (isStoryExpired(expiresAt, createdAt)) continue
                     list.add(
                         Story(
                             id = obj.optAnyString("id"),
@@ -248,8 +268,8 @@ class SocialRepository(
                             mediaUrl = url,
                             mediaType = parseMediaType(obj.optAnyString("media_type"), url),
                             caption = obj.optAnyString("caption", "content"),
-                            createdAt = obj.optAnyString("created_at"),
-                            expiresAt = obj.optAnyString("expires_at"),
+                            createdAt = createdAt,
+                            expiresAt = expiresAt,
                             viewsCount = obj.optAnyInt("views_count"),
                         )
                     )
@@ -315,8 +335,9 @@ class SocialRepository(
         }
     }
 
-    suspend fun markStoryViewed(storyId: String) {
+    suspend fun markStoryViewed(storyId: String, authorId: String = "") {
         val me = profiles.currentUserId ?: return
+        if (authorId.isNotBlank() && authorId == me) return
         val body = JSONObject().put("story_id", storyId).put("viewer_id", me)
         http.restPost("story_views", body, prefer = "resolution=ignore-duplicates,return=minimal")
     }
@@ -339,6 +360,39 @@ class SocialRepository(
         val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
         sdf.timeZone = TimeZone.getTimeZone("UTC")
         return sdf.format(Date())
+    }
+
+    private fun isStoryExpired(expiresAt: String, createdAt: String): Boolean {
+        val nowMs = System.currentTimeMillis()
+        val expMs = parseIsoMillis(expiresAt)
+        if (expMs != null) return expMs <= nowMs
+        val creMs = parseIsoMillis(createdAt)
+        if (creMs != null) return (nowMs - creMs) >= 24L * 3600_000L
+        return false
+    }
+
+    private fun parseIsoMillis(raw: String): Long? {
+        if (raw.isBlank()) return null
+        // Normalize space separator, +00:00 -> Z, and truncate micro/nanoseconds to 3ms digits for SimpleDateFormat
+        val cleaned = raw.trim()
+            .replace(" ", "T")
+            .replace(Regex("\\+00:00$"), "Z")
+            .replace(Regex("(\\.\\d{3})\\d+"), "$1")
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+            "yyyy-MM-dd'T'HH:mm:ssX",
+        )
+        for (p in patterns) {
+            val res = runCatching {
+                SimpleDateFormat(p, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(cleaned)?.time
+            }.getOrNull()
+            if (res != null) return res
+        }
+        return null
     }
 
     private fun isoAfterHours(hours: Int): String {

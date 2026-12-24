@@ -21,6 +21,12 @@ class AppContainer(context: Application) {
         accessTokenProvider = { httpClient.currentSession?.accessToken },
     )
 
+    init {
+        httpClient.onSessionRefreshed = { newJwt ->
+            realtimeClient.updateAccessToken(newJwt)
+        }
+    }
+
     val authProfileRepo = AuthProfileRepository(httpClient, realtimeClient)
     val socialRepo = SocialRepository(httpClient, authProfileRepo)
     val messagingRepo = MessagingChannelRepository(httpClient, authProfileRepo)

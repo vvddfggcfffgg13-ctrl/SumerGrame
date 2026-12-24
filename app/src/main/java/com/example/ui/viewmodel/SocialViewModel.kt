@@ -10,6 +10,8 @@ import com.example.domain.Comment
 import com.example.domain.Post
 import com.example.domain.Profile
 import com.example.domain.Story
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +66,10 @@ class SocialViewModel(private val container: AppContainer) : ViewModel() {
     private val _isPublishing = MutableStateFlow(false)
     val isPublishing: StateFlow<Boolean> = _isPublishing.asStateFlow()
 
+    private var isLoadingMore = false
+    private var activeCommentsPostId: String? = null
+    private var searchJob: Job? = null
+
     fun refreshFeed(silent: Boolean = false) {
         viewModelScope.launch {
             _feedState.value = _feedState.value.copy(
@@ -94,14 +100,19 @@ class SocialViewModel(private val container: AppContainer) : ViewModel() {
 
     fun loadMorePosts() {
         val current = _feedState.value
-        if (current.isLoading || !current.hasMore || current.posts.isEmpty()) return
+        if (isLoadingMore || current.isLoading || !current.hasMore || current.posts.isEmpty()) return
+        isLoadingMore = true
         viewModelScope.launch {
-            when (val res = container.socialRepo.fetchFeedPosts(limit = PAGE_SIZE, offset = current.posts.size)) {
-                is AppResult.Success -> _feedState.value = _feedState.value.copy(
-                    posts = (current.posts + res.data).distinctBy { it.id },
-                    hasMore = res.data.size >= PAGE_SIZE,
-                )
-                is AppResult.Error -> Unit
+            try {
+                when (val res = container.socialRepo.fetchFeedPosts(limit = PAGE_SIZE, offset = current.posts.size)) {
+                    is AppResult.Success -> _feedState.value = _feedState.value.copy(
+                        posts = (_feedState.value.posts + res.data).distinctBy { it.id },
+                        hasMore = res.data.size >= PAGE_SIZE,
+                    )
+                    is AppResult.Error -> Unit
+                }
+            } finally {
+                isLoadingMore = false
             }
         }
     }
@@ -137,38 +148,46 @@ class SocialViewModel(private val container: AppContainer) : ViewModel() {
         )
         _explorePosts.value = _explorePosts.value.map { if (it.id == postId) transform(it) else it }
         _myPosts.value = _myPosts.value.map { if (it.id == postId) transform(it) else it }
+        _savedPosts.value = _savedPosts.value.map { if (it.id == postId) transform(it) else it }
     }
 
     fun openComments(postId: String) {
+        activeCommentsPostId = postId
         viewModelScope.launch {
             _commentsLoading.value = true
             _comments.value = emptyList()
             when (val res = container.socialRepo.fetchComments(postId)) {
-                is AppResult.Success -> _comments.value = res.data
+                is AppResult.Success -> {
+                    if (activeCommentsPostId == postId) _comments.value = res.data
+                }
                 is AppResult.Error -> Unit
             }
-            _commentsLoading.value = false
+            if (activeCommentsPostId == postId) _commentsLoading.value = false
         }
     }
 
-    fun addComment(postId: String, text: String) {
+    fun addComment(postId: String, text: String, onError: (String) -> Unit = {}) {
         if (text.isBlank()) return
         viewModelScope.launch {
             when (val res = container.socialRepo.addComment(postId, text)) {
                 is AppResult.Success -> {
-                    _comments.value = _comments.value + res.data
+                    if (activeCommentsPostId == postId) {
+                        _comments.value = (_comments.value + res.data).distinctBy { it.id }
+                    }
                     updatePostInLists(postId) { it.copy(commentsCount = it.commentsCount + 1) }
                 }
-                is AppResult.Error -> Unit
+                is AppResult.Error -> onError(res.message)
             }
         }
     }
 
     fun markStoryViewed(story: Story) {
+        val me = container.authProfileRepo.currentUserId
+        if (!me.isNullOrBlank() && story.authorId == me) return
         _feedState.value = _feedState.value.copy(
             stories = _feedState.value.stories.map { if (it.id == story.id) it.copy(isViewed = true) else it }
         )
-        viewModelScope.launch { container.socialRepo.markStoryViewed(story.id) }
+        viewModelScope.launch { container.socialRepo.markStoryViewed(story.id, story.authorId) }
     }
 
     fun loadProfilePosts(userId: String) {
@@ -189,28 +208,62 @@ class SocialViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun deletePost(postId: String) {
+    fun updatePost(postId: String, newContent: String, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        if (newContent.isBlank()) return
         viewModelScope.launch {
-            when (container.socialRepo.deletePost(postId)) {
+            when (val res = container.socialRepo.updatePost(postId, newContent)) {
                 is AppResult.Success -> {
-                    _feedState.value = _feedState.value.copy(posts = _feedState.value.posts.filterNot { it.id == postId })
-                    _myPosts.value = _myPosts.value.filterNot { it.id == postId }
+                    updatePostInLists(postId) { it.copy(content = res.data.content.ifBlank { newContent.trim() }) }
+                    onDone(true, null)
                 }
-                is AppResult.Error -> Unit
+                is AppResult.Error -> onDone(false, res.message)
             }
         }
     }
 
+    fun deletePost(postId: String, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            when (val res = container.socialRepo.deletePost(postId)) {
+                is AppResult.Success -> {
+                    _feedState.value = _feedState.value.copy(posts = _feedState.value.posts.filterNot { it.id == postId })
+                    _myPosts.value = _myPosts.value.filterNot { it.id == postId }
+                    _savedPosts.value = _savedPosts.value.filterNot { it.id == postId }
+                    _explorePosts.value = _explorePosts.value.filterNot { it.id == postId }
+                    onDone(true, null)
+                }
+                is AppResult.Error -> onDone(false, res.message)
+            }
+        }
+    }
+
+    fun reset() {
+        _feedState.value = FeedUiState()
+        _savedPosts.value = emptyList()
+        _myPosts.value = emptyList()
+        _comments.value = emptyList()
+        _exploreQuery.value = ""
+        _explorePosts.value = emptyList()
+        _explorePeople.value = emptyList()
+        _exploreChannels.value = emptyList()
+        _followList.value = emptyList()
+        _uploadProgress.value = null
+        _isPublishing.value = false
+    }
+
     fun searchExplore(query: String = _exploreQuery.value) {
         _exploreQuery.value = query
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            if (query.isNotBlank()) delay(220L)
             _exploreLoading.value = true
             val postsRes = container.socialRepo.fetchFeedPosts(limit = 30, searchQuery = query.takeIf { it.isNotBlank() })
             val peopleRes = container.authProfileRepo.searchProfiles(query)
             val channelsRes = container.messagingRepo.fetchChannels(query.takeIf { it.isNotBlank() })
-            _explorePosts.value = (postsRes as? AppResult.Success)?.data ?: emptyList()
-            _explorePeople.value = (peopleRes as? AppResult.Success)?.data ?: emptyList()
-            _exploreChannels.value = (channelsRes as? AppResult.Success)?.data ?: emptyList()
+            if (_exploreQuery.value == query) {
+                _explorePosts.value = (postsRes as? AppResult.Success)?.data ?: emptyList()
+                _explorePeople.value = (peopleRes as? AppResult.Success)?.data ?: emptyList()
+                _exploreChannels.value = (channelsRes as? AppResult.Success)?.data ?: emptyList()
+            }
             _exploreLoading.value = false
         }
     }
@@ -223,6 +276,7 @@ class SocialViewModel(private val container: AppContainer) : ViewModel() {
             val res = container.authProfileRepo.toggleFollow(profile.id, profile.isFollowing)
             if (res is AppResult.Error) {
                 _explorePeople.value = _explorePeople.value.map { if (it.id == profile.id) profile else it }
+                _followList.value = _followList.value.map { if (it.id == profile.id) profile else it }
             }
         }
     }

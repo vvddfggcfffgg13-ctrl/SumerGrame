@@ -1,0 +1,161 @@
+<resources>
+    <string name="app_name">سومرغرام</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_explore">استكشف</string>
+    <string name="nav_create">إنشاء</string>
+    <string name="nav_chats">المحادثات</string>
+    <string name="nav_profile">الملف</string>
+
+    <!-- Auth -->
+    <string name="auth_tagline">تواصل بانسيابية ونقاء.</string>
+    <string name="auth_sign_in">تسجيل الدخول</string>
+    <string name="auth_sign_up">إنشاء حساب</string>
+    <string name="auth_reset_password">إعادة تعيين كلمة المرور</string>
+    <string name="auth_email">البريد الإلكتروني</string>
+    <string name="auth_password">كلمة المرور</string>
+    <string name="auth_confirm_password">تأكيد كلمة المرور</string>
+    <string name="auth_username">اسم المستخدم</string>
+    <string name="auth_display_name">الاسم الظاهر</string>
+    <string name="auth_login_button">تسجيل الدخول</string>
+    <string name="auth_create_account_link">إنشاء حساب</string>
+    <string name="auth_have_account_link">لديك حساب بالفعل؟ تسجيل الدخول</string>
+    <string name="auth_forgot_password">نسيت كلمة المرور؟</string>
+    <string name="auth_send_reset">إرسال رابط الاستعادة</string>
+    <string name="auth_back_to_login">العودة لتسجيل الدخول</string>
+    <string name="auth_check_email">تم إرسال رسالة التأكيد. راجع بريدك.</string>
+    <string name="auth_reset_sent">تم إرسال رابط إعادة التعيين إلى بريدك.</string>
+    <string name="auth_no_key_title">مفتاح Supabase مطلوب</string>
+    <string name="auth_no_key_body">أضف SUPABASE_ANON_KEY في لوحة Secrets داخل AI Studio وأعد البناء للاتصال بخادم سومرغرام.</string>
+    <string name="auth_error_invalid_email">أدخل بريداً إلكترونياً صالحاً.</string>
+    <string name="auth_error_short_password">كلمة المرور 6 أحرف على الأقل.</string>
+    <string name="auth_error_password_mismatch">كلمتا المرور غير متطابقتين.</string>
+    <string name="auth_error_display_name">أدخل الاسم الظاهر.</string>
+    <string name="auth_error_username">اسم المستخدم: 3–24 حرفاً أو رقماً أو _</string>
+
+    <!-- Feed & Stories -->
+    <string name="stories_your_story">قصتك</string>
+    <string name="feed_empty_title">خلاصتك هادئة الآن</string>
+    <string name="feed_empty_body">تابع المبدعين في استكشف أو انشر أول منشور لك.</string>
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_like">إعجاب</string>
+    <string name="action_comment">تعليق</string>
+    <string name="action_save">حفظ</string>
+    <string name="action_share">مشاركة</string>
+    <string name="action_report">إبلاغ</string>
+    <string name="action_block">حظر المستخدم</string>
+    <string name="action_unblock">إلغاء الحظر</string>
+    <string name="action_follow">متابعة</string>
+    <string name="action_following">تتابعه</string>
+    <string name="action_join">انضمام</string>
+    <string name="action_joined">منضم</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_close">إغلاق</string>
+    <string name="action_send">إرسال</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_edit">تعديل</string>
+    <string name="action_reply">رد</string>
+    <string name="action_pin">تثبيت الرسالة</string>
+    <string name="action_unpin">إلغاء التثبيت</string>
+    <string name="comments_title">التعليقات</string>
+    <string name="comments_placeholder">أضف تعليقاً…</string>
+    <string name="comments_empty">لا توجد تعليقات بعد. ابدأ المحادثة.</string>
+    <string name="story_views_label">%1$d مشاهدة</string>
+    <string name="story_expires_soon">تنتهي خلال %1$s</string>
+
+    <!-- Explore -->
+    <string name="explore_search_hint">ابحث عن أشخاص أو منشورات أو قنوات…</string>
+    <string name="explore_tab_posts">المنشورات</string>
+    <string name="explore_tab_people">الأشخاص</string>
+    <string name="explore_tab_channels">القنوات</string>
+    <string name="explore_empty">لم يتم العثور على نتائج مطابقة.</string>
+
+    <!-- Create -->
+    <string name="create_title">إنشاء</string>
+    <string name="create_tab_post">منشور</string>
+    <string name="create_tab_story">قصة</string>
+    <string name="create_tab_channel">قناة</string>
+    <string name="create_caption_hint">اكتب شيئاً يستحق المشاركة…</string>
+    <string name="create_pick_media">إضافة صورة أو فيديو</string>
+    <string name="create_change_media">تغيير الوسائط</string>
+    <string name="create_publish_post">نشر المنشور</string>
+    <string name="create_publish_story">مشاركة القصة</string>
+    <string name="create_channel_name">اسم القناة</string>
+    <string name="create_channel_desc">الوصف</string>
+    <string name="create_channel_private">قناة خاصة (بدعوة فقط)</string>
+    <string name="create_channel_cta">إنشاء القناة</string>
+    <string name="create_uploading">جارٍ الرفع %1$d%%…</string>
+    <string name="create_success_post">تم نشر المنشور!</string>
+    <string name="create_success_story">تمت مشاركة القصة لمدة 24 ساعة!</string>
+    <string name="create_success_channel">تم إنشاء القناة!</string>
+
+    <!-- Chats & Channels -->
+    <string name="chats_title">المحادثات</string>
+    <string name="chats_tab_messages">الرسائل</string>
+    <string name="chats_tab_channels">القنوات</string>
+    <string name="chats_empty">لا توجد محادثات بعد. راسل شخصاً من استكشف أو ملفه.</string>
+    <string name="channels_empty">لم تنضم لأي قناة بعد. تصفح استكشف أو أنشئ قناة.</string>
+    <string name="chat_message_hint">رسالة…</string>
+    <string name="chat_voice_recording">جارٍ التسجيل… %1$s</string>
+    <string name="chat_voice_permission_needed">إذن الميكروفون مطلوب للرسائل الصوتية والمكالمات.</string>
+    <string name="chat_pinned_label">مثبتة</string>
+    <string name="chat_edited_label">معدّلة</string>
+    <string name="chat_deleted_label">تم حذف الرسالة</string>
+    <string name="chat_online">متصل</string>
+    <string name="chat_members_title">الأعضاء</string>
+    <string name="chat_invite_title">دعوة عضو</string>
+    <string name="chat_invite_hint">أدخل اسم المستخدم للدعوة</string>
+
+    <!-- Voice Calls -->
+    <string name="call_voice_only">مكالمة صوتية</string>
+    <string name="call_calling">جارٍ الاتصال…</string>
+    <string name="call_incoming">مكالمة صوتية واردة</string>
+    <string name="call_connecting">جارٍ توصيل الصوت…</string>
+    <string name="call_reconnecting">إعادة الاتصال…</string>
+    <string name="call_ended">انتهت المكالمة</string>
+    <string name="call_failed">تعذّر إتمام المكالمة</string>
+    <string name="call_accept">رد</string>
+    <string name="call_decline">رفض</string>
+    <string name="call_mute">كتم</string>
+    <string name="call_unmute">إلغاء الكتم</string>
+    <string name="call_speaker">مكبر الصوت</string>
+    <string name="call_earpiece">سماعة الأذن</string>
+    <string name="call_hang_up">إنهاء</string>
+
+    <!-- Profile, Notifications & Settings -->
+    <string name="profile_posts">المنشورات</string>
+    <string name="profile_followers">المتابعون</string>
+    <string name="profile_following">أتابعهم</string>
+    <string name="profile_saved">المحفوظات</string>
+    <string name="profile_edit">تعديل الملف</string>
+    <string name="profile_message">مراسلة</string>
+    <string name="profile_call">اتصال</string>
+    <string name="profile_bio">النبذة</string>
+    <string name="profile_save_changes">حفظ التغييرات</string>
+    <string name="notifications_title">الإشعارات</string>
+    <string name="notifications_empty">لا توجد إشعارات جديدة.</string>
+    <string name="notifications_mark_read">تعليم الكل كمقروء</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_appearance">المظهر</string>
+    <string name="settings_theme_dark">زجاج داكن</string>
+    <string name="settings_theme_light">زجاج فاتح</string>
+    <string name="settings_theme_system">النظام</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_ar">العربية (RTL)</string>
+    <string name="settings_privacy">الخصوصية والأمان</string>
+    <string name="settings_private_account">حساب خاص</string>
+    <string name="settings_read_receipts">إيصالات القراءة</string>
+    <string name="settings_online_status">إظهار حالة الاتصال</string>
+    <string name="settings_blocked_users">المستخدمون المحظورون</string>
+    <string name="settings_diagnostics">تشخيص الخادم</string>
+    <string name="settings_run_checks">تشغيل الفحوصات</string>
+    <string name="settings_sign_out">تسجيل الخروج</string>
+    <string name="report_title">إبلاغ</string>
+    <string name="report_hint">صف المشكلة باختصار…</string>
+    <string name="report_submitted">تم إرسال البلاغ للمراجعة.</string>
+    <string name="diagnostics_subtitle">فحص مباشر للمصادقة و14 جدولاً و4 حاويات وRealtime ودوال الحافة.</string>
+    <string name="error_generic">تعذر إتمام الطلب. حاول مرة أخرى.</string>
+    <string name="status_missing_key">مفتاح SUPABASE_ANON_KEY غير موجود في Secrets.</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "SumerGram",
+  "description": "Premium iOS-inspired native Android social app powered by Supabase and LiveKit voice calling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

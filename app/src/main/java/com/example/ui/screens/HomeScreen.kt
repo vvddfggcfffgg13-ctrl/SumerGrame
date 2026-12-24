@@ -1,0 +1,597 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.domain.Comment
+import com.example.domain.MediaType
+import com.example.domain.Post
+import com.example.domain.Profile
+import com.example.domain.Story
+import com.example.media.Media3VideoPlayer
+import com.example.ui.components.EmptyStateView
+import com.example.ui.components.ErrorStateBanner
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.GlassShimmerBox
+import com.example.ui.components.GlassTextField
+import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.SumerTopHeader
+import com.example.ui.theme.SumerTheme
+import com.example.ui.viewmodel.FeedUiState
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    feedState: FeedUiState,
+    myProfile: Profile?,
+    unreadNotificationsCount: Int,
+    comments: List<Comment>,
+    commentsLoading: Boolean,
+    blockedIds: Set<String>,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenCreateStory: () -> Unit,
+    onOpenStory: (Story) -> Unit,
+    onLikePost: (Post) -> Unit,
+    onSavePost: (Post) -> Unit,
+    onOpenComments: (Post) -> Unit,
+    onAddComment: (String, String) -> Unit,
+    onBlockUser: (String) -> Unit,
+    onReportPost: (String, String) -> Unit,
+    onNavigateExplore: () -> Unit,
+    externalCommentPost: Post? = null,
+    onExternalCommentHandled: () -> Unit = {},
+    contentBottomPadding: androidx.compose.ui.unit.Dp = 100.dp,
+) {
+    val glass = SumerTheme.glass
+    val listState = rememberLazyListState()
+    var commentSheetPost by remember { mutableStateOf<Post?>(null) }
+    var reportTargetPost by remember { mutableStateOf<Post?>(null) }
+
+    LaunchedEffect(externalCommentPost?.id) {
+        externalCommentPost?.let { post ->
+            commentSheetPost = post
+            onExternalCommentHandled()
+        }
+    }
+
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible >= (feedState.posts.size - 3).coerceAtLeast(1)
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore && feedState.hasMore && !feedState.isLoading) {
+            onLoadMore()
+        }
+    }
+
+    val visiblePosts = remember(feedState.posts, blockedIds) {
+        feedState.posts.filterNot { it.authorId in blockedIds }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
+        SumerTopHeader(
+            title = stringResource(R.string.app_name),
+            actions = {
+                Box {
+                    IconButton(
+                        onClick = onOpenNotifications,
+                        modifier = Modifier.testTag("home_notifications_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = stringResource(R.string.notifications_title),
+                            tint = glass.textPrimary,
+                        )
+                    }
+                    if (unreadNotificationsCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 8.dp, end = 8.dp)
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(glass.accent)
+                                .border(1.5.dp, glass.canvas, CircleShape)
+                        )
+                    }
+                }
+            },
+        )
+
+        PullToRefreshBox(
+            isRefreshing = feedState.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = contentBottomPadding, start = 14.dp, end = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Stories Strip
+                item(key = "stories_strip") {
+                    StoriesStrip(
+                        myProfile = myProfile,
+                        stories = feedState.stories.filterNot { it.authorId in blockedIds },
+                        onAddStory = onOpenCreateStory,
+                        onOpenStory = onOpenStory,
+                        modifier = Modifier.widthIn(max = 600.dp),
+                    )
+                }
+
+                if (!feedState.error.isNullOrBlank()) {
+                    item(key = "feed_error") {
+                        ErrorStateBanner(
+                            message = feedState.error,
+                            onRetry = onRefresh,
+                            modifier = Modifier.widthIn(max = 600.dp),
+                        )
+                    }
+                }
+
+                if (feedState.isLoading) {
+                    items(3) {
+                        GlassCard(modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                GlassShimmerBox(Modifier.size(40.dp), CircleShape)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    GlassShimmerBox(Modifier.width(130.dp).height(14.dp))
+                                    Spacer(Modifier.height(6.dp))
+                                    GlassShimmerBox(Modifier.width(80.dp).height(10.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            GlassShimmerBox(Modifier.fillMaxWidth().height(210.dp))
+                        }
+                    }
+                } else if (visiblePosts.isEmpty()) {
+                    item(key = "feed_empty") {
+                        EmptyStateView(
+                            icon = Icons.Outlined.PhotoLibrary,
+                            title = stringResource(R.string.feed_empty_title),
+                            body = stringResource(R.string.feed_empty_body),
+                            actionLabel = stringResource(R.string.nav_explore),
+                            onAction = onNavigateExplore,
+                        )
+                    }
+                } else {
+                    items(visiblePosts, key = { it.id }) { post ->
+                        PostFeedCard(
+                            post = post,
+                            onLike = { onLikePost(post) },
+                            onSave = { onSavePost(post) },
+                            onComment = {
+                                commentSheetPost = post
+                                onOpenComments(post)
+                            },
+                            onReport = { reportTargetPost = post },
+                            onBlock = { onBlockUser(post.authorId) },
+                            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Comments Sheet
+    commentSheetPost?.let { post ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var draft by remember { mutableStateOf("") }
+        ModalBottomSheet(
+            onDismissRequest = { commentSheetPost = null },
+            sheetState = sheetState,
+            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.comments_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = glass.textPrimary,
+                )
+                Spacer(Modifier.height(12.dp))
+                if (commentsLoading) {
+                    Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                        com.example.ui.components.SumerGlassSpinner(size = 30.dp)
+                    }
+                } else if (comments.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.comments_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = glass.textSecondary,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                } else {
+                    comments.take(30).forEach { c ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            LiquidAvatar(c.author?.avatarUrl, c.author?.displayName ?: "U", size = 34.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = c.author?.displayName ?: "User",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = glass.textPrimary,
+                                )
+                                Text(
+                                    text = c.content,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = glass.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        label = stringResource(R.string.comments_placeholder),
+                        modifier = Modifier.weight(1f),
+                        testTag = "comment_input",
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    GlassPrimaryButton(
+                        text = stringResource(R.string.action_send),
+                        onClick = {
+                            if (draft.isNotBlank()) {
+                                onAddComment(post.id, draft)
+                                draft = ""
+                            }
+                        },
+                        testTag = "comment_send_button",
+                    )
+                }
+            }
+        }
+    }
+
+    // Report Dialog
+    reportTargetPost?.let { post ->
+        var reason by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { reportTargetPost = null },
+            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+            title = { Text(stringResource(R.string.report_title), color = glass.textPrimary) },
+            text = {
+                GlassTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = stringResource(R.string.report_hint),
+                    singleLine = false,
+                    maxLines = 4,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onReportPost(post.id, reason.ifBlank { "Inappropriate content" })
+                    reportTargetPost = null
+                }) {
+                    Text(stringResource(R.string.action_report), color = glass.destructive)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { reportTargetPost = null }) {
+                    Text(stringResource(R.string.action_cancel), color = glass.textSecondary)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun StoriesStrip(
+    myProfile: Profile?,
+    stories: List<Story>,
+    onAddStory: () -> Unit,
+    onOpenStory: (Story) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val glass = SumerTheme.glass
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "add_story") {
+            Column(
+                modifier = Modifier
+                    .width(72.dp)
+                    .clickable(onClick = onAddStory)
+                    .testTag("story_add_button"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box {
+                    LiquidAvatar(
+                        imageUrl = myProfile?.avatarUrl,
+                        displayName = myProfile?.displayName ?: "S",
+                        size = 64.dp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(glass.accent)
+                            .border(2.dp, glass.canvas, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.stories_your_story),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = glass.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        items(stories, key = { it.id }) { story ->
+            Column(
+                modifier = Modifier
+                    .width(72.dp)
+                    .clickable { onOpenStory(story) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                LiquidAvatar(
+                    imageUrl = story.author?.avatarUrl ?: story.mediaUrl,
+                    displayName = story.author?.displayName ?: "Story",
+                    size = 64.dp,
+                    hasStoryRing = true,
+                    storySeen = story.isViewed,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = story.author?.username ?: "user",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (story.isViewed) glass.textTertiary else glass.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PostFeedCard(
+    post: Post,
+    onLike: () -> Unit,
+    onSave: () -> Unit,
+    onComment: () -> Unit,
+    onReport: () -> Unit,
+    onBlock: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val glass = SumerTheme.glass
+    val context = LocalContext.current
+    var menuExpanded by remember { mutableStateOf(false) }
+    val likeScale by animateFloatAsState(
+        targetValue = if (post.isLiked) 1.18f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "like_scale",
+    )
+
+    GlassCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(14.dp),
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LiquidAvatar(
+                imageUrl = post.author?.avatarUrl,
+                displayName = post.author?.displayName ?: "User",
+                size = 40.dp,
+                showOnlineDot = post.author?.isOnline == true,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = post.author?.displayName ?: "SumerGram User",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = glass.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "@${post.author?.username ?: "member"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = glass.textSecondary,
+                    maxLines = 1,
+                )
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Outlined.MoreHoriz, contentDescription = "More options", tint = glass.textSecondary)
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = glass.glassElevated.copy(alpha = 0.96f),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_report), color = glass.textPrimary) },
+                        onClick = { menuExpanded = false; onReport() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_block), color = glass.destructive) },
+                        onClick = { menuExpanded = false; onBlock() },
+                    )
+                }
+            }
+        }
+
+        // Media
+        if (!post.mediaUrl.isNullOrBlank()) {
+            Spacer(Modifier.height(12.dp))
+            if (post.mediaType == MediaType.VIDEO) {
+                Media3VideoPlayer(videoUrl = post.mediaUrl, aspectRatio = 4f / 5f)
+            } else {
+                AsyncImage(
+                    model = post.mediaUrl,
+                    contentDescription = post.content.ifBlank { "Post image" },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(4f / 5f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(glass.canvas),
+                )
+            }
+        }
+
+        // Caption
+        if (post.content.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = post.content,
+                style = MaterialTheme.typography.bodyLarge,
+                color = glass.textPrimary,
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Action Bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onLike, modifier = Modifier.scale(likeScale).testTag("post_like_${post.id}")) {
+                Icon(
+                    imageVector = if (post.isLiked) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = stringResource(R.string.action_like),
+                    tint = if (post.isLiked) glass.destructive else glass.textPrimary,
+                )
+            }
+            if (post.likesCount > 0) {
+                Text("${post.likesCount}", style = MaterialTheme.typography.labelMedium, color = glass.textSecondary)
+                Spacer(Modifier.width(6.dp))
+            }
+            IconButton(onClick = onComment, modifier = Modifier.testTag("post_comment_${post.id}")) {
+                Icon(
+                    imageVector = Icons.Outlined.ChatBubbleOutline,
+                    contentDescription = stringResource(R.string.action_comment),
+                    tint = glass.textPrimary,
+                )
+            }
+            if (post.commentsCount > 0) {
+                Text("${post.commentsCount}", style = MaterialTheme.typography.labelMedium, color = glass.textSecondary)
+                Spacer(Modifier.width(6.dp))
+            }
+            IconButton(
+                onClick = {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, post.content.ifBlank { post.mediaUrl ?: "SumerGram post" })
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share via"))
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.Send,
+                    contentDescription = stringResource(R.string.action_share),
+                    tint = glass.textPrimary,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onSave, modifier = Modifier.testTag("post_save_${post.id}")) {
+                Icon(
+                    imageVector = if (post.isSaved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = stringResource(R.string.action_save),
+                    tint = if (post.isSaved) glass.accent else glass.textPrimary,
+                )
+            }
+        }
+    }
+}

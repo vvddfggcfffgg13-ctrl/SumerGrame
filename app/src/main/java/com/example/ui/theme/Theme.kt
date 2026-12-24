@@ -1,0 +1,188 @@
+package com.example.ui.theme
+
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+
+enum class ThemeMode { DARK, LIGHT, SYSTEM }
+
+@Immutable
+data class SumerGlassTokens(
+    val isDark: Boolean,
+    val glassFill: Color,
+    val glassElevated: Color,
+    val glassBorder: Color,
+    val glassSpecular: Color,
+    val hairline: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textTertiary: Color,
+    val accent: Color,
+    val accentSecondary: Color,
+    val online: Color,
+    val destructive: Color,
+    val warning: Color,
+    val canvas: Color,
+)
+
+private val DarkGlassTokens = SumerGlassTokens(
+    isDark = true,
+    glassFill = GlassDarkFill,
+    glassElevated = GlassDarkElevated,
+    glassBorder = GlassDarkBorder,
+    glassSpecular = GlassDarkSpecular,
+    hairline = DarkHairline,
+    textPrimary = DarkTextPrimary,
+    textSecondary = DarkTextSecondary,
+    textTertiary = DarkTextTertiary,
+    accent = ElectricBlue,
+    accentSecondary = IceCyan,
+    online = MintOnline,
+    destructive = RoseDestructive,
+    warning = AmberWarning,
+    canvas = ObsidianBlack,
+)
+
+private val LightGlassTokens = SumerGlassTokens(
+    isDark = false,
+    glassFill = GlassLightFill,
+    glassElevated = GlassLightElevated,
+    glassBorder = GlassLightBorder,
+    glassSpecular = GlassLightSpecular,
+    hairline = LightHairline,
+    textPrimary = LightTextPrimary,
+    textSecondary = LightTextSecondary,
+    textTertiary = LightTextTertiary,
+    accent = ElectricBlueLight,
+    accentSecondary = ElectricBlue,
+    online = MintOnline,
+    destructive = RoseDestructive,
+    warning = AmberWarning,
+    canvas = FrostCanvas,
+)
+
+val LocalSumerGlass = staticCompositionLocalOf { DarkGlassTokens }
+
+object SumerTheme {
+    val glass: SumerGlassTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSumerGlass.current
+}
+
+private val DarkColorScheme = darkColorScheme(
+    primary = ElectricBlue,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF0A2A52),
+    onPrimaryContainer = IceCyan,
+    secondary = IceCyan,
+    onSecondary = Color(0xFF001C33),
+    secondaryContainer = Color(0xFF161C29),
+    onSecondaryContainer = DarkTextPrimary,
+    tertiary = VioletStory,
+    onTertiary = Color.White,
+    background = ObsidianBlack,
+    onBackground = DarkTextPrimary,
+    surface = VoidSurface,
+    onSurface = DarkTextPrimary,
+    surfaceVariant = CardObsidian,
+    onSurfaceVariant = DarkTextSecondary,
+    surfaceContainerLowest = ObsidianBlack,
+    surfaceContainerLow = VoidSurface,
+    surfaceContainer = ElevatedObsidian,
+    surfaceContainerHigh = CardObsidian,
+    surfaceContainerHighest = Color(0xFF1E2432),
+    outline = GlassDarkBorder,
+    outlineVariant = DarkHairline,
+    error = RoseDestructive,
+    onError = Color.White,
+)
+
+private val LightColorScheme = lightColorScheme(
+    primary = ElectricBlueLight,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCEEFF),
+    onPrimaryContainer = DeepSapphire,
+    secondary = ElectricBlue,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE7ECF4),
+    onSecondaryContainer = LightTextPrimary,
+    tertiary = VioletStory,
+    onTertiary = Color.White,
+    background = FrostCanvas,
+    onBackground = LightTextPrimary,
+    surface = FrostSurface,
+    onSurface = LightTextPrimary,
+    surfaceVariant = FrostElevated,
+    onSurfaceVariant = LightTextSecondary,
+    surfaceContainerLowest = FrostSurface,
+    surfaceContainerLow = FrostElevated,
+    surfaceContainer = Color(0xFFECEFF5),
+    surfaceContainerHigh = Color(0xFFE4E8F0),
+    surfaceContainerHighest = Color(0xFFDCE2EC),
+    outline = GlassLightBorder,
+    outlineVariant = LightHairline,
+    error = RoseDestructive,
+    onError = Color.White,
+)
+
+val SumerShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
+)
+
+@Composable
+fun SumerGramTheme(
+    themeMode: ThemeMode = ThemeMode.DARK,
+    isArabic: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val darkTheme = when (themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    val glassTokens = if (darkTheme) DarkGlassTokens else LightGlassTokens
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val layoutDirection = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val view = LocalView.current
+
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            insetsController.isAppearanceLightStatusBars = !darkTheme
+            insetsController.isAppearanceLightNavigationBars = !darkTheme
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalSumerGlass provides glassTokens,
+        LocalLayoutDirection provides layoutDirection,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = sumerTypography(isArabic),
+            shapes = SumerShapes,
+            content = content,
+        )
+    }
+}

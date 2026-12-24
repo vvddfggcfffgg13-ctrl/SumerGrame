@@ -1,0 +1,161 @@
+<resources>
+    <string name="app_name">SumerGram</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_create">Create</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Auth -->
+    <string name="auth_tagline">Connect in fluid light.</string>
+    <string name="auth_sign_in">Sign In</string>
+    <string name="auth_sign_up">Create Account</string>
+    <string name="auth_reset_password">Reset Password</string>
+    <string name="auth_email">Email address</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_confirm_password">Confirm password</string>
+    <string name="auth_username">Username</string>
+    <string name="auth_display_name">Display name</string>
+    <string name="auth_login_button">Login</string>
+    <string name="auth_create_account_link">Create Account</string>
+    <string name="auth_have_account_link">Already have an account? Login</string>
+    <string name="auth_forgot_password">Forgot password?</string>
+    <string name="auth_send_reset">Send reset link</string>
+    <string name="auth_back_to_login">Back to sign in</string>
+    <string name="auth_check_email">Confirmation email sent. Check your inbox.</string>
+    <string name="auth_reset_sent">Password reset link sent to your email.</string>
+    <string name="auth_no_key_title">Supabase key required</string>
+    <string name="auth_no_key_body">Add SUPABASE_ANON_KEY in AI Studio Secrets and rebuild to connect to your live SumerGram backend.</string>
+    <string name="auth_error_invalid_email">Enter a valid email address.</string>
+    <string name="auth_error_short_password">Password must be at least 6 characters.</string>
+    <string name="auth_error_password_mismatch">Passwords do not match.</string>
+    <string name="auth_error_display_name">Enter your display name.</string>
+    <string name="auth_error_username">Username: 3–24 letters, numbers, or _</string>
+
+    <!-- Feed & Stories -->
+    <string name="stories_your_story">Your Story</string>
+    <string name="feed_empty_title">Your feed is quiet</string>
+    <string name="feed_empty_body">Follow creators in Explore or publish your first post to see updates here.</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_like">Like</string>
+    <string name="action_comment">Comment</string>
+    <string name="action_save">Save</string>
+    <string name="action_share">Share</string>
+    <string name="action_report">Report</string>
+    <string name="action_block">Block user</string>
+    <string name="action_unblock">Unblock</string>
+    <string name="action_follow">Follow</string>
+    <string name="action_following">Following</string>
+    <string name="action_join">Join</string>
+    <string name="action_joined">Joined</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_send">Send</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_reply">Reply</string>
+    <string name="action_pin">Pin message</string>
+    <string name="action_unpin">Unpin message</string>
+    <string name="comments_title">Comments</string>
+    <string name="comments_placeholder">Add a comment…</string>
+    <string name="comments_empty">No comments yet. Start the conversation.</string>
+    <string name="story_views_label">%1$d views</string>
+    <string name="story_expires_soon">Expires in %1$s</string>
+
+    <!-- Explore -->
+    <string name="explore_search_hint">Search people, posts, or channels…</string>
+    <string name="explore_tab_posts">Posts</string>
+    <string name="explore_tab_people">People</string>
+    <string name="explore_tab_channels">Channels</string>
+    <string name="explore_empty">No matching results found.</string>
+
+    <!-- Create -->
+    <string name="create_title">Create</string>
+    <string name="create_tab_post">Post</string>
+    <string name="create_tab_story">Story</string>
+    <string name="create_tab_channel">Channel</string>
+    <string name="create_caption_hint">Write something worth sharing…</string>
+    <string name="create_pick_media">Add photo or video</string>
+    <string name="create_change_media">Change media</string>
+    <string name="create_publish_post">Publish Post</string>
+    <string name="create_publish_story">Share Story</string>
+    <string name="create_channel_name">Channel name</string>
+    <string name="create_channel_desc">Description</string>
+    <string name="create_channel_private">Private channel (invite only)</string>
+    <string name="create_channel_cta">Create Channel</string>
+    <string name="create_uploading">Uploading %1$d%%…</string>
+    <string name="create_success_post">Post published!</string>
+    <string name="create_success_story">Story shared for 24 hours!</string>
+    <string name="create_success_channel">Channel created!</string>
+
+    <!-- Chats & Channels -->
+    <string name="chats_title">Chats</string>
+    <string name="chats_tab_messages">Direct</string>
+    <string name="chats_tab_channels">Channels</string>
+    <string name="chats_empty">No conversations yet. Message someone from Explore or their profile.</string>
+    <string name="channels_empty">No channels joined yet. Browse Explore or create one.</string>
+    <string name="chat_message_hint">Message…</string>
+    <string name="chat_voice_recording">Recording… %1$s</string>
+    <string name="chat_voice_permission_needed">Microphone permission is required for voice messages and calls.</string>
+    <string name="chat_pinned_label">Pinned</string>
+    <string name="chat_edited_label">edited</string>
+    <string name="chat_deleted_label">Message deleted</string>
+    <string name="chat_online">Online</string>
+    <string name="chat_members_title">Members</string>
+    <string name="chat_invite_title">Invite member</string>
+    <string name="chat_invite_hint">Enter username to invite</string>
+
+    <!-- Voice Calls -->
+    <string name="call_voice_only">SumerGram Voice</string>
+    <string name="call_calling">Calling…</string>
+    <string name="call_incoming">Incoming voice call</string>
+    <string name="call_connecting">Connecting audio…</string>
+    <string name="call_reconnecting">Reconnecting…</string>
+    <string name="call_ended">Call ended</string>
+    <string name="call_failed">Call failed</string>
+    <string name="call_accept">Accept</string>
+    <string name="call_decline">Decline</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_unmute">Unmute</string>
+    <string name="call_speaker">Speaker</string>
+    <string name="call_earpiece">Earpiece</string>
+    <string name="call_hang_up">End</string>
+
+    <!-- Profile, Notifications & Settings -->
+    <string name="profile_posts">Posts</string>
+    <string name="profile_followers">Followers</string>
+    <string name="profile_following">Following</string>
+    <string name="profile_saved">Saved</string>
+    <string name="profile_edit">Edit profile</string>
+    <string name="profile_message">Message</string>
+    <string name="profile_call">Call</string>
+    <string name="profile_bio">Bio</string>
+    <string name="profile_save_changes">Save changes</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_empty">You are all caught up.</string>
+    <string name="notifications_mark_read">Mark all read</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme_dark">Dark Glass</string>
+    <string name="settings_theme_light">Light Glass</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_ar">العربية (RTL)</string>
+    <string name="settings_privacy">Privacy &amp; Safety</string>
+    <string name="settings_private_account">Private account</string>
+    <string name="settings_read_receipts">Read receipts</string>
+    <string name="settings_online_status">Show online status</string>
+    <string name="settings_blocked_users">Blocked users</string>
+    <string name="settings_diagnostics">Backend diagnostics</string>
+    <string name="settings_run_checks">Run live checks</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="report_title">Report</string>
+    <string name="report_hint">Briefly describe the issue…</string>
+    <string name="report_submitted">Report submitted for review.</string>
+    <string name="diagnostics_subtitle">Live verification of Auth, 14 tables, 4 buckets, Realtime WebSocket, and Edge Functions.</string>
+    <string name="error_generic">Unable to complete request. Please try again.</string>
+    <string name="status_missing_key">Missing SUPABASE_ANON_KEY in AI Studio Secrets.</string>
+</resources>

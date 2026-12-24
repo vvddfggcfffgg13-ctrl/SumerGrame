@@ -1,0 +1,329 @@
+package com.example.ui.viewmodel
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.AppContainer
+import com.example.domain.AppResult
+import com.example.domain.Channel
+import com.example.domain.ChannelMember
+import com.example.domain.ChannelMessage
+import com.example.domain.ChannelRole
+import com.example.domain.ChatMessage
+import com.example.domain.Conversation
+import com.example.domain.MediaType
+import com.example.domain.Profile
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+class MessagingViewModel(private val container: AppContainer) : ViewModel() {
+    private val _conversations = MutableStateFlow<List<Conversation>>(emptyList())
+    val conversations: StateFlow<List<Conversation>> = _conversations.asStateFlow()
+
+    private val _channels = MutableStateFlow<List<Channel>>(emptyList())
+    val channels: StateFlow<List<Channel>> = _channels.asStateFlow()
+
+    private val _activeConversation = MutableStateFlow<Conversation?>(null)
+    val activeConversation: StateFlow<Conversation?> = _activeConversation.asStateFlow()
+
+    private val _chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
+
+    private val _activeChannel = MutableStateFlow<Channel?>(null)
+    val activeChannel: StateFlow<Channel?> = _activeChannel.asStateFlow()
+
+    private val _channelMessages = MutableStateFlow<List<ChannelMessage>>(emptyList())
+    val channelMessages: StateFlow<List<ChannelMessage>> = _channelMessages.asStateFlow()
+
+    private val _channelMembers = MutableStateFlow<List<ChannelMember>>(emptyList())
+    val channelMembers: StateFlow<List<ChannelMember>> = _channelMembers.asStateFlow()
+
+    private val _replyTarget = MutableStateFlow<ChatMessage?>(null)
+    val replyTarget: StateFlow<ChatMessage?> = _replyTarget.asStateFlow()
+
+    private val _editTarget = MutableStateFlow<ChatMessage?>(null)
+    val editTarget: StateFlow<ChatMessage?> = _editTarget.asStateFlow()
+
+    private val _isRecordingVoice = MutableStateFlow(false)
+    val isRecordingVoice: StateFlow<Boolean> = _isRecordingVoice.asStateFlow()
+
+    private val _recordingSeconds = MutableStateFlow(0)
+    val recordingSeconds: StateFlow<Int> = _recordingSeconds.asStateFlow()
+
+    val recorderAmplitude: StateFlow<Float> = container.voiceRecorder.amplitude
+
+    private val _loading = MutableStateFlow(false)
+    val loading: StateFlow<Boolean> = _loading.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private var recordJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            container.realtimeClient.dbEvents.collect { evt ->
+                when (evt.table) {
+                    "chat_messages" -> {
+                        val active = _activeConversation.value
+                        if (active != null && evt.record.optString("conversation_id") == active.id) {
+                            refreshActiveChat(active.id)
+                        } else {
+                            refreshInbox()
+                        }
+                    }
+                    "channel_messages" -> {
+                        val active = _activeChannel.value
+                        if (active != null && evt.record.optString("channel_id") == active.id) {
+                            refreshActiveChannel(active.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun refreshInbox() {
+        viewModelScope.launch {
+            _loading.value = true
+            _error.value = null
+            val convRes = container.messagingRepo.fetchConversations()
+            val chanRes = container.messagingRepo.fetchChannels()
+            if (convRes is AppResult.Success) _conversations.value = convRes.data
+            if (chanRes is AppResult.Success) _channels.value = chanRes.data
+            if (convRes is AppResult.Error && chanRes is AppResult.Error) {
+                _error.value = convRes.message
+            }
+            _loading.value = false
+        }
+    }
+
+    fun openConversation(conversation: Conversation) {
+        _activeConversation.value = conversation
+        _replyTarget.value = null
+        _editTarget.value = null
+        refreshActiveChat(conversation.id)
+    }
+
+    fun openConversationWithPeer(peer: Profile, onReady: (Conversation) -> Unit) {
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.getOrCreateConversation(peer.id)) {
+                is AppResult.Success -> {
+                    val conv = res.data.copy(peer = peer)
+                    openConversation(conv)
+                    onReady(conv)
+                }
+                is AppResult.Error -> _error.value = res.message
+            }
+        }
+    }
+
+    fun closeConversation() {
+        cancelVoiceRecording()
+        _activeConversation.value = null
+        _chatMessages.value = emptyList()
+    }
+
+    private fun refreshActiveChat(conversationId: String) {
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.fetchMessages(conversationId)) {
+                is AppResult.Success -> {
+                    _chatMessages.value = res.data
+                    container.messagingRepo.markConversationRead(conversationId)
+                }
+                is AppResult.Error -> _error.value = res.message
+            }
+        }
+    }
+
+    fun setReplyTarget(msg: ChatMessage?) {
+        _editTarget.value = null
+        _replyTarget.value = msg
+    }
+
+    fun setEditTarget(msg: ChatMessage?) {
+        _replyTarget.value = null
+        _editTarget.value = msg
+    }
+
+    fun sendOrEditText(text: String) {
+        val conv = _activeConversation.value ?: return
+        if (text.isBlank()) return
+        val editing = _editTarget.value
+        val replying = _replyTarget.value
+        viewModelScope.launch {
+            if (editing != null) {
+                val res = container.messagingRepo.editMessage(editing.id, text)
+                if (res is AppResult.Success) {
+                    _chatMessages.value = _chatMessages.value.map {
+                        if (it.id == editing.id) it.copy(content = text.trim(), isEdited = true) else it
+                    }
+                    _editTarget.value = null
+                } else if (res is AppResult.Error) _error.value = res.message
+            } else {
+                when (val res = container.messagingRepo.sendTextMessage(conv.id, text, replying?.id)) {
+                    is AppResult.Success -> {
+                        _chatMessages.value = _chatMessages.value + res.data
+                        _replyTarget.value = null
+                    }
+                    is AppResult.Error -> _error.value = res.message
+                }
+            }
+        }
+    }
+
+    fun sendAttachment(uri: Uri, mimeType: String, kind: MediaType) {
+        val conv = _activeConversation.value ?: return
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.sendMediaMessage(conv.id, uri, mimeType, kind)) {
+                is AppResult.Success -> _chatMessages.value = _chatMessages.value + res.data
+                is AppResult.Error -> _error.value = res.message
+            }
+        }
+    }
+
+    fun deleteMessage(message: ChatMessage) {
+        viewModelScope.launch {
+            when (container.messagingRepo.deleteMessage(message.id)) {
+                is AppResult.Success -> _chatMessages.value = _chatMessages.value.filterNot { it.id == message.id }
+                is AppResult.Error -> Unit
+            }
+        }
+    }
+
+    // ── Voice Note Recording ───────────────────────────────────────────────────
+
+    fun startVoiceRecording() {
+        val file = container.voiceRecorder.startRecording()
+        if (file == null) {
+            _error.value = "Unable to start microphone recorder."
+            return
+        }
+        _isRecordingVoice.value = true
+        _recordingSeconds.value = 0
+        recordJob?.cancel()
+        recordJob = viewModelScope.launch {
+            var tick = 0
+            while (isActive && _isRecordingVoice.value) {
+                container.voiceRecorder.pollAmplitude()
+                delay(120L)
+                tick += 120
+                if (tick >= 1000) {
+                    _recordingSeconds.value += 1
+                    tick = 0
+                }
+            }
+        }
+    }
+
+    fun stopAndSendVoiceRecording() {
+        val conv = _activeConversation.value ?: return
+        recordJob?.cancel()
+        _isRecordingVoice.value = false
+        val recorded = container.voiceRecorder.stopAndReturn() ?: return
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.sendVoiceFile(conv.id, recorded.first, recorded.second)) {
+                is AppResult.Success -> _chatMessages.value = _chatMessages.value + res.data
+                is AppResult.Error -> _error.value = res.message
+            }
+            recorded.first.delete()
+        }
+    }
+
+    fun cancelVoiceRecording() {
+        recordJob?.cancel()
+        _isRecordingVoice.value = false
+        _recordingSeconds.value = 0
+        container.voiceRecorder.stopAndDiscard()
+    }
+
+    // ── Channels ───────────────────────────────────────────────────────────────
+
+    fun openChannel(channel: Channel) {
+        _activeChannel.value = channel
+        refreshActiveChannel(channel.id)
+        loadChannelMembers(channel.id)
+    }
+
+    fun closeChannel() {
+        _activeChannel.value = null
+        _channelMessages.value = emptyList()
+        _channelMembers.value = emptyList()
+    }
+
+    private fun refreshActiveChannel(channelId: String) {
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.fetchChannelMessages(channelId)) {
+                is AppResult.Success -> _channelMessages.value = res.data
+                is AppResult.Error -> _error.value = res.message
+            }
+        }
+    }
+
+    fun loadChannelMembers(channelId: String) {
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.fetchChannelMembers(channelId)) {
+                is AppResult.Success -> _channelMembers.value = res.data
+                is AppResult.Error -> Unit
+            }
+        }
+    }
+
+    fun sendChannelMessage(text: String, mediaUri: Uri? = null, isVideo: Boolean = false) {
+        val channel = _activeChannel.value ?: return
+        if (text.isBlank() && mediaUri == null) return
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.sendChannelMessage(channel.id, text, mediaUri, isVideo)) {
+                is AppResult.Success -> _channelMessages.value = _channelMessages.value + res.data
+                is AppResult.Error -> _error.value = res.message
+            }
+        }
+    }
+
+    fun togglePinMessage(msg: ChannelMessage) {
+        viewModelScope.launch {
+            val next = !msg.isPinned
+            when (container.messagingRepo.togglePinChannelMessage(msg.id, next)) {
+                is AppResult.Success -> _channelMessages.value = _channelMessages.value.map {
+                    if (it.id == msg.id) it.copy(isPinned = next) else it
+                }
+                is AppResult.Error -> Unit
+            }
+        }
+    }
+
+    fun inviteMember(username: String, onDone: (Boolean, String?) -> Unit) {
+        val channel = _activeChannel.value ?: return
+        viewModelScope.launch {
+            when (val res = container.messagingRepo.inviteMemberByUsername(channel.id, username)) {
+                is AppResult.Error -> onDone(false, res.message)
+                is AppResult.Success -> {
+                    loadChannelMembers(channel.id)
+                    onDone(true, null)
+                }
+            }
+        }
+    }
+
+    fun updateMemberRole(member: ChannelMember, role: ChannelRole) {
+        val channel = _activeChannel.value ?: return
+        viewModelScope.launch {
+            when (container.messagingRepo.updateMemberRole(channel.id, member.userId, role)) {
+                is AppResult.Success -> _channelMembers.value = _channelMembers.value.map {
+                    if (it.userId == member.userId) it.copy(role = role) else it
+                }
+                is AppResult.Error -> Unit
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        container.voiceRecorder.stopAndDiscard()
+    }
+}

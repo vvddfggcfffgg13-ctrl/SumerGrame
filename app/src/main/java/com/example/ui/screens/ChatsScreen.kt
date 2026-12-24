@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -31,9 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -101,6 +99,7 @@ import com.example.domain.MediaType
 import com.example.domain.Profile
 import com.example.media.Media3VideoPlayer
 import com.example.media.VoiceMessagePlayer
+import com.example.ui.components.EmojiPickerSheetContent
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateBanner
 import com.example.ui.components.GlassCard
@@ -109,7 +108,10 @@ import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
+import com.example.ui.components.glassSpecularRim
 import com.example.ui.theme.SumerTheme
+import com.example.ui.theme.bidiLtr
+import com.example.ui.theme.tabular
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,7 +131,7 @@ fun ChatsInboxScreen(
     var tab by remember { mutableIntStateOf(0) }
     val tabs = listOf(stringResource(R.string.chats_tab_messages), stringResource(R.string.chats_tab_channels))
 
-    Column(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
+    Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         SumerTopHeader(
             title = stringResource(R.string.chats_title),
             actions = {
@@ -263,6 +265,8 @@ fun DirectChatScreen(
     isRecording: Boolean,
     recordingSeconds: Int,
     recorderAmplitude: Float,
+    recentEmojis: List<String> = emptyList(),
+    onEmojiUsed: (String) -> Unit = {},
     onBack: () -> Unit,
     onStartVoiceCall: (Profile) -> Unit,
     onSendOrEditText: (String) -> Unit,
@@ -357,9 +361,9 @@ fun DirectChatScreen(
                         Column(
                             modifier = Modifier
                                 .widthIn(max = 280.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(if (isMine) glass.accent else glass.surfaceMuted)
-                                .border(0.5.dp, if (isMine) Color.Transparent else glass.hairline, RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (isMine) glass.accent else glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.85f else 0.94f))
+                                .border(0.75.dp, if (isMine) Color.White.copy(alpha = 0.16f) else glass.glassBorder, RoundedCornerShape(20.dp))
                                 .combinedClickable(
                                     onClick = {},
                                     onLongClick = { menuOpen = true },
@@ -415,7 +419,10 @@ fun DirectChatScreen(
                                             .clickable {
                                                 if (docUrl.startsWith("https://", ignoreCase = true)) {
                                                     runCatching {
-                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(docUrl)))
+                                                        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(docUrl)).apply {
+                                                            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        }
+                                                        context.startActivity(viewIntent)
                                                     }
                                                 }
                                             }
@@ -534,9 +541,9 @@ fun DirectChatScreen(
                     Text(
                         text = stringResource(
                             R.string.chat_voice_recording,
-                            String.format(Locale.US, "%d:%02d", recordingSeconds / 60, recordingSeconds % 60),
+                            bidiLtr(String.format(Locale.US, "%d:%02d", recordingSeconds / 60, recordingSeconds % 60)),
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
                         color = glass.textPrimary,
                     )
                     Spacer(Modifier.width(10.dp))
@@ -597,11 +604,13 @@ fun DirectChatScreen(
     if (showEmojiPicker) {
         ModalBottomSheet(
             onDismissRequest = { showEmojiPicker = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = glass.glassElevated.copy(alpha = 0.96f),
         ) {
             EmojiPickerSheetContent(
-                onSelectEmoji = { emoji ->
+                recentEmojis = recentEmojis,
+                onPick = { emoji ->
                     draft += emoji
+                    onEmojiUsed(emoji)
                 },
             )
         }
@@ -867,77 +876,5 @@ fun ChannelRoomScreen(
                 TextButton(onClick = { showInviteDialog = false }) { Text(stringResource(R.string.action_cancel), color = glass.textSecondary) }
             },
         )
-    }
-}
-
-private val EMOJI_CATEGORIES = listOf(
-    "Smileys" to listOf(
-        "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
-        "😊", "😇", "🙂", "😉", "😌", "😍", "🥰", "😘",
-        "😋", "😎", "🤩", "🥳", "😏", "🤔", "🤗", "🤭",
-        "😐", "😴", "😔", "🥺", "😢", "😭", "😤", "😡",
-    ),
-    "Gestures" to listOf(
-        "👍", "👎", "👏", "🙌", "🤝", "🙏", "✌️", "🤞",
-        "👌", "🤌", "💪", "👋", "🫶", "❤️", "🧡", "💛",
-        "💚", "💙", "💜", "🖤", "🤍", "🔥", "✨", "⭐",
-        "💯", "🎉", "🎊", "🚀", "💎", "🌙", "☀️", "⚡",
-    ),
-    "Media" to listOf(
-        "📷", "🎥", "🎙️", "🎧", "🎵", "🎶", "📞", "💬",
-        "📝", "📌", "📎", "📁", "🔗", "🔒", "🔔", "⏰",
-        "☕", "🍵", "🍕", "🍔", "🍰", "🌹", "🌿", "🌊",
-    ),
-)
-
-@Composable
-private fun EmojiPickerSheetContent(
-    onSelectEmoji: (String) -> Unit,
-) {
-    val glass = SumerTheme.glass
-    var selectedCategory by remember { mutableIntStateOf(0) }
-    val emojis = EMOJI_CATEGORIES[selectedCategory].second
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 24.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.emoji_picker_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = glass.textPrimary,
-        )
-        Spacer(Modifier.height(10.dp))
-        SumerSegmentedControl(
-            options = EMOJI_CATEGORIES.map { it.first },
-            selectedIndex = selectedCategory,
-            onSelect = { selectedCategory = it },
-            testTagPrefix = "emoji_cat",
-        )
-        Spacer(Modifier.height(12.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(8),
-            modifier = Modifier.fillMaxWidth().height(216.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            gridItems(emojis) { emoji ->
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelectEmoji(emoji) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = emoji,
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                }
-            }
-        }
     }
 }

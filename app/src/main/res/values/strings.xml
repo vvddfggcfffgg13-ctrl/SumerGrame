@@ -110,6 +110,18 @@
     <string name="action_leave_channel">Leave channel</string>
     <string name="document_open_label">Document</string>
     <string name="emoji_picker_title">Emoji</string>
+    <string name="emoji_search_hint">Search emoji…</string>
+    <string name="emoji_cat_recent">Recent</string>
+    <string name="emoji_cat_smileys">Smileys</string>
+    <string name="emoji_cat_gestures">People</string>
+    <string name="emoji_cat_nature">Nature</string>
+    <string name="emoji_cat_food">Food</string>
+    <string name="emoji_cat_objects">Objects</string>
+    <string name="emoji_empty_recent">Tap any emoji to save it here.</string>
+    <string name="emoji_no_results">No matching emoji.</string>
+    <string name="share_via_label">Share via</string>
+    <string name="story_paused_label">Paused</string>
+    <string name="splash_tagline">Fluid Social</string>
 
     <!-- Voice Calls -->
     <string name="call_voice_only">SumerGram Voice</string>

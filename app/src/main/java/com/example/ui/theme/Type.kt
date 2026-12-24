@@ -142,3 +142,14 @@ fun sumerTypography(isArabic: Boolean): Typography {
 }
 
 val Typography = sumerTypography(isArabic = false)
+
+/**
+ * Ensures numeric timers and counters do not jitter horizontally when updating.
+ */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+
+/**
+ * Isolates LTR tokens (e.g. @username, emails, URLs, timers) inside Arabic RTL text.
+ */
+fun bidiLtr(value: String): String = "\u2066$value\u2069"
+

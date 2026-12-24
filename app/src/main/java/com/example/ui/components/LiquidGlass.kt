@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -70,6 +71,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -78,11 +80,52 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.IceCyan
 import com.example.ui.theme.MintOnline
+import com.example.ui.theme.SumerGlassTokens
 import com.example.ui.theme.SumerTheme
 
 /**
- * Clean SumerGram logo mark matching the launcher identity without glow halos.
+ * Hardware-safe iOS 26 Liquid Glass specular rim brush (bright top-left light catch, soft tail).
+ */
+@Composable
+fun glassSpecularRim(glass: SumerGlassTokens = SumerTheme.glass, subtle: Boolean = false): Brush {
+    val startAlpha = when {
+        glass.isDark && subtle -> 0.16f
+        glass.isDark -> 0.28f
+        subtle -> 0.55f
+        else -> 0.85f
+    }
+    val midAlpha = if (glass.isDark) 0.08f else 0.10f
+    val endAlpha = if (glass.isDark) 0.14f else 0.07f
+    return Brush.linearGradient(
+        colors = listOf(
+            glass.glassSpecular.copy(alpha = startAlpha),
+            glass.hairline.copy(alpha = midAlpha),
+            glass.glassBorder.copy(alpha = endAlpha),
+        )
+    )
+}
+
+/**
+ * Subtle spring press scale modifier evoking iOS tactile button/card bounce.
+ */
+@Composable
+fun Modifier.iosPressScale(pressed: Boolean, pressedScale: Float = 0.975f): Modifier {
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "ios_press_scale",
+    )
+    return this.scale(scale)
+}
+
+/**
+ * Clean SumerGram logo mark matching the launcher identity with subtle specular rim.
  */
 @Composable
 fun SumerGramLogoMark(
@@ -97,13 +140,19 @@ fun SumerGramLogoMark(
     Box(
         modifier = modifier
             .size(size)
+            .shadow(
+                elevation = if (glass.isDark) 10.dp else 6.dp,
+                shape = shape,
+                ambientColor = ElectricBlue.copy(alpha = 0.20f),
+                spotColor = Color.Black.copy(alpha = if (glass.isDark) 0.5f else 0.15f),
+            )
             .clip(shape)
-            .border(width = 0.75.dp, color = glass.hairline, shape = shape),
+            .border(width = 0.9.dp, brush = glassSpecularRim(glass), shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(
             model = R.drawable.sumergram_icon_fg_1798131587827,
-            contentDescription = "SumerGram logo",
+            contentDescription = stringResource(R.string.app_name),
             placeholder = previewPainter,
             error = previewPainter,
             contentScale = ContentScale.Crop,
@@ -126,7 +175,7 @@ fun SumerGlassSpinner(
     val angle by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(880, easing = LinearEasing)),
         label = "spinner_angle",
     )
     Canvas(modifier = modifier.size(size)) {
@@ -146,7 +195,7 @@ fun SumerGlassSpinner(
             drawArc(
                 color = primaryColor,
                 startAngle = 0f,
-                sweepAngle = 95f,
+                sweepAngle = 98f,
                 useCenter = false,
                 topLeft = Offset(inset, inset),
                 size = arcSize,
@@ -157,36 +206,76 @@ fun SumerGlassSpinner(
 }
 
 /**
- * Plain solid theme canvas wrapper (no decorative background artwork or gradients).
+ * Clean obsidian/frost canvas with restrained optical refraction orbs for iOS 26 Liquid Glass depth.
  */
 @Composable
 fun LiquidGlassBackdrop(
     modifier: Modifier = Modifier,
+    ambientGlow: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val glass = SumerTheme.glass
-    Box(modifier = modifier.fillMaxSize().background(glass.canvas), content = content)
+    Box(modifier = modifier.fillMaxSize().background(glass.canvas)) {
+        if (ambientGlow) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val topAlpha = if (glass.isDark) 0.085f else 0.06f
+                val bottomAlpha = if (glass.isDark) 0.055f else 0.045f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(ElectricBlue.copy(alpha = topAlpha), Color.Transparent),
+                        center = Offset(size.width * 0.18f, size.height * 0.08f),
+                        radius = size.minDimension * 0.72f,
+                    ),
+                    radius = size.minDimension * 0.72f,
+                    center = Offset(size.width * 0.18f, size.height * 0.08f),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(IceCyan.copy(alpha = bottomAlpha), Color.Transparent),
+                        center = Offset(size.width * 0.88f, size.height * 0.88f),
+                        radius = size.minDimension * 0.65f,
+                    ),
+                    radius = size.minDimension * 0.65f,
+                    center = Offset(size.width * 0.88f, size.height * 0.88f),
+                )
+            }
+        }
+        content()
+    }
 }
 
 /**
- * Clean minimal rounded surface card with crisp hairline border.
+ * Layered translucent iOS 26 Liquid Glass card with specular gradient rim border.
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(18.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
     elevated: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glass = SumerTheme.glass
-    val fillColor = if (elevated) MaterialTheme.colorScheme.surfaceContainer else glass.glassFill
-    val borderColor = if (glass.isDark) glass.hairline else glass.glassBorder
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val surfaceBrush = remember(glass, elevated) {
+        if (glass.isDark) {
+            val top = if (elevated) Color(0xCC242428) else Color(0xB818181C)
+            val bottom = if (elevated) Color(0xB81A1A1E) else Color(0xA6121215)
+            Brush.verticalGradient(listOf(top, bottom))
+        } else {
+            val top = if (elevated) Color(0xF5FFFFFF) else Color(0xEBFFFFFF)
+            val bottom = if (elevated) Color(0xE8F6F7FB) else Color(0xE0F8F9FC)
+            Brush.verticalGradient(listOf(top, bottom))
+        }
+    }
+
     val clickModifier = if (onClick != null) {
         Modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = ripple(color = glass.accent.copy(alpha = 0.16f)),
+            interactionSource = interactionSource,
+            indication = ripple(color = glass.accent.copy(alpha = 0.14f)),
             onClick = onClick,
         )
     } else {
@@ -195,19 +284,16 @@ fun GlassCard(
 
     Column(
         modifier = modifier
-            .then(
-                if (!glass.isDark && elevated) {
-                    Modifier.shadow(
-                        elevation = 4.dp,
-                        shape = shape,
-                        ambientColor = Color(0x0D000000),
-                        spotColor = Color(0x0D000000),
-                    )
-                } else Modifier
+            .then(if (onClick != null) Modifier.iosPressScale(pressed, 0.985f) else Modifier)
+            .shadow(
+                elevation = if (elevated) (if (glass.isDark) 8.dp else 6.dp) else (if (glass.isDark) 2.dp else 2.dp),
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = if (glass.isDark) 0.36f else 0.06f),
+                spotColor = Color.Black.copy(alpha = if (glass.isDark) 0.36f else 0.06f),
             )
             .clip(shape)
-            .background(color = fillColor, shape = shape)
-            .border(width = 0.75.dp, color = borderColor, shape = shape)
+            .background(brush = surfaceBrush, shape = shape)
+            .border(width = 0.85.dp, brush = glassSpecularRim(glass, subtle = !elevated), shape = shape)
             .then(clickModifier)
             .padding(contentPadding),
         content = content,
@@ -228,17 +314,12 @@ fun GlassPrimaryButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled && !loading) 0.98f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "btn_scale",
-    )
 
     Button(
         onClick = { if (!loading) onClick() },
         enabled = enabled && !loading,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -248,8 +329,19 @@ fun GlassPrimaryButton(
         ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
         modifier = modifier
-            .scale(scale)
+            .iosPressScale(pressed && enabled && !loading, 0.972f)
             .defaultMinSize(minHeight = 50.dp)
+            .then(
+                if (enabled) {
+                    Modifier.border(
+                        width = 0.75.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                } else Modifier
+            )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     ) {
         if (loading) {
@@ -305,10 +397,10 @@ fun GlassTextField(
             visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = glass.glassFill,
-                unfocusedContainerColor = glass.glassFill,
+                focusedContainerColor = if (glass.isDark) Color(0xCC18181D) else Color(0xF5FFFFFF),
+                unfocusedContainerColor = if (glass.isDark) Color(0xA6141418) else Color(0xDEFFFFFF),
                 errorContainerColor = glass.glassFill,
                 focusedBorderColor = glass.accent,
                 unfocusedBorderColor = glass.glassBorder,
@@ -336,7 +428,7 @@ fun GlassTextField(
 }
 
 /**
- * Clean iOS-style segmented control with elevated pill thumb on muted track.
+ * Clean iOS 26 Liquid Glass segmented control with elevated capsule thumb on frosted track.
  */
 @Composable
 fun SumerSegmentedControl(
@@ -348,29 +440,45 @@ fun SumerSegmentedControl(
     testTagPrefix: String? = null,
 ) {
     val glass = SumerTheme.glass
-    val trackColor = if (glass.isDark) glass.surfaceMuted.copy(alpha = 0.7f) else glass.surfaceMuted.copy(alpha = 0.85f)
-    val thumbColor = if (glass.isDark) Color(0xFF3A3A3C) else Color.White
+    val trackColor = if (glass.isDark) Color(0xB8222227) else Color(0xC7E5E5EC)
+    val thumbColor = if (glass.isDark) Color(0xE63B3B42) else Color.White
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(trackColor)
+            .border(0.75.dp, glassSpecularRim(glass, subtle = true), RoundedCornerShape(16.dp))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEachIndexed { idx, label ->
             val active = selectedIndex == idx
+            val textColor by animateColorAsState(
+                targetValue = if (active) glass.textPrimary else glass.textSecondary,
+                animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                label = "seg_color",
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .then(
-                        if (active && !glass.isDark) {
-                            Modifier.shadow(2.dp, RoundedCornerShape(9.dp), ambientColor = Color(0x14000000), spotColor = Color(0x14000000))
+                        if (active) {
+                            Modifier.shadow(
+                                elevation = if (glass.isDark) 4.dp else 3.dp,
+                                shape = RoundedCornerShape(12.dp),
+                                ambientColor = Color.Black.copy(alpha = if (glass.isDark) 0.35f else 0.12f),
+                                spotColor = Color.Black.copy(alpha = if (glass.isDark) 0.35f else 0.12f),
+                            )
                         } else Modifier
                     )
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(if (active) thumbColor else Color.Transparent)
+                    .then(
+                        if (active) {
+                            Modifier.border(0.6.dp, glassSpecularRim(glass, subtle = true), RoundedCornerShape(12.dp))
+                        } else Modifier
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(color = glass.accent.copy(alpha = 0.12f)),
@@ -389,7 +497,7 @@ fun SumerSegmentedControl(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (active) glass.textPrimary else glass.textSecondary,
+                            tint = textColor,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(6.dp))
@@ -398,7 +506,7 @@ fun SumerSegmentedControl(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (active) glass.textPrimary else glass.textSecondary,
+                        color = textColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -428,7 +536,11 @@ fun LiquidAvatar(
     }
     val ringModifier = when {
         hasStoryRing && !storySeen -> Modifier
-            .border(width = 2.dp, color = glass.accent, shape = CircleShape)
+            .border(
+                width = 2.2.dp,
+                brush = Brush.sweepGradient(listOf(ElectricBlue, IceCyan, Color(0xFF5E5CE6), ElectricBlue)),
+                shape = CircleShape,
+            )
             .padding(3.dp)
         hasStoryRing && storySeen -> Modifier
             .border(width = 1.dp, color = glass.textTertiary.copy(alpha = 0.45f), shape = CircleShape)
@@ -443,7 +555,7 @@ fun LiquidAvatar(
                 .then(ringModifier)
                 .clip(CircleShape)
                 .background(glass.surfaceMuted)
-                .border(0.5.dp, glass.hairline, CircleShape),
+                .border(0.6.dp, glass.hairline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (!imageUrl.isNullOrBlank() && (imageUrl.startsWith("https://") || imageUrl.startsWith("http://"))) {
@@ -487,7 +599,7 @@ data class NavTabItem(
 )
 
 /**
- * Restrained Liquid Glass floating tab bar (translucent pill with subtle hairline border).
+ * Floating iOS 26 Liquid Glass tab bar capsule with specular rim border and spring active pill.
  */
 @Composable
 fun GlassBottomNavBar(
@@ -497,6 +609,13 @@ fun GlassBottomNavBar(
     modifier: Modifier = Modifier,
 ) {
     val glass = SumerTheme.glass
+    val capsuleFill = remember(glass) {
+        if (glass.isDark) {
+            Brush.verticalGradient(listOf(Color(0xD9202026), Color(0xCC16161B)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xEBFDFDFF), Color(0xDDF2F4F9)))
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -507,33 +626,52 @@ fun GlassBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (glass.isDark) 14.dp else 10.dp,
-                    shape = RoundedCornerShape(28.dp),
-                    ambientColor = Color.Black.copy(alpha = if (glass.isDark) 0.45f else 0.10f),
-                    spotColor = Color.Black.copy(alpha = if (glass.isDark) 0.45f else 0.10f),
+                    elevation = if (glass.isDark) 18.dp else 14.dp,
+                    shape = RoundedCornerShape(32.dp),
+                    ambientColor = Color.Black.copy(alpha = if (glass.isDark) 0.52f else 0.14f),
+                    spotColor = Color.Black.copy(alpha = if (glass.isDark) 0.52f else 0.14f),
                 )
-                .clip(RoundedCornerShape(28.dp))
-                .background(glass.glassElevated.copy(alpha = if (glass.isDark) 0.90f else 0.94f))
-                .border(width = 0.75.dp, color = glass.glassBorder, shape = RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(32.dp))
+                .background(brush = capsuleFill)
+                .border(width = 0.9.dp, brush = glassSpecularRim(glass), shape = RoundedCornerShape(32.dp))
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEach { item ->
                 val selected = currentRoute == item.route
+                val interactionSource = remember { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
                 val tint by animateColorAsState(
                     targetValue = if (selected) glass.accent else glass.textSecondary,
                     animationSpec = spring(stiffness = Spring.StiffnessMedium),
                     label = "tab_tint",
                 )
+                val pillFill by animateColorAsState(
+                    targetValue = if (selected) {
+                        if (glass.isDark) glass.accent.copy(alpha = 0.18f) else glass.accent.copy(alpha = 0.12f)
+                    } else Color.Transparent,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "tab_pill",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 50.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(if (selected) glass.accent.copy(alpha = 0.10f) else Color.Transparent)
+                        .iosPressScale(pressed, 0.94f)
+                        .defaultMinSize(minHeight = 52.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(pillFill)
+                        .then(
+                            if (selected) {
+                                Modifier.border(
+                                    width = 0.6.dp,
+                                    color = glass.accent.copy(alpha = if (glass.isDark) 0.28f else 0.18f),
+                                    shape = RoundedCornerShape(26.dp),
+                                )
+                            } else Modifier
+                        )
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = interactionSource,
                             indication = ripple(color = glass.accent.copy(alpha = 0.14f)),
                             onClick = { onSelect(item) },
                         )
@@ -556,7 +694,8 @@ fun GlassBottomNavBar(
                                         .offset(x = 6.dp, y = (-4).dp)
                                         .size(16.dp)
                                         .clip(CircleShape)
-                                        .background(glass.accent),
+                                        .background(glass.accent)
+                                        .border(1.dp, glass.canvas, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -571,6 +710,7 @@ fun GlassBottomNavBar(
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             color = tint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -590,8 +730,8 @@ fun GlassShimmerBox(
     val glass = SumerTheme.glass
     val transition = rememberInfiniteTransition(label = "shimmer")
     val alpha by transition.animateFloat(
-        initialValue = if (glass.isDark) 0.10f else 0.08f,
-        targetValue = if (glass.isDark) 0.22f else 0.18f,
+        initialValue = if (glass.isDark) 0.09f else 0.07f,
+        targetValue = if (glass.isDark) 0.22f else 0.16f,
         animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
         label = "shimmer_alpha",
     )
@@ -610,10 +750,11 @@ fun SumerTopHeader(
     actions: (@Composable () -> Unit)? = null,
 ) {
     val glass = SumerTheme.glass
+    val headerBg = if (glass.isDark) Color(0xDB121216) else Color(0xE8FFFFFF)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(glass.glassElevated.copy(alpha = if (glass.isDark) 0.92f else 0.95f))
+            .background(headerBg)
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         Row(
@@ -641,7 +782,16 @@ fun SumerTopHeader(
                 }
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(glass.hairline))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.75.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, glass.glassBorder, Color.Transparent)
+                    )
+                ),
+        )
     }
 }
 
@@ -663,13 +813,22 @@ fun EmptyStateView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = glass.textTertiary,
-            modifier = Modifier.size(40.dp),
-        )
-        Spacer(Modifier.height(14.dp))
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(glass.glassFill.copy(alpha = 0.72f))
+                .border(0.75.dp, glassSpecularRim(glass, subtle = true), RoundedCornerShape(20.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = glass.textTertiary,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -701,7 +860,7 @@ fun ErrorStateBanner(
     val glass = SumerTheme.glass
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(
@@ -725,7 +884,7 @@ fun ErrorStateBanner(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
-                        contentDescription = "Retry",
+                        contentDescription = stringResource(R.string.action_retry),
                         tint = glass.accent,
                         modifier = Modifier.size(20.dp),
                     )

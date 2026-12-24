@@ -48,10 +48,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.SumerGramLogoMark
@@ -122,6 +129,40 @@ fun AuthScreen(
                 Spacer(Modifier.height(32.dp))
             } else {
                 Spacer(Modifier.height(8.dp))
+            }
+
+            if (!state.keyConfigured) {
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 400.dp)
+                        .padding(bottom = 16.dp)
+                        .testTag("auth_missing_key_banner"),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(14.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = glass.warning,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.auth_no_key_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = glass.warning,
+                            )
+                            Text(
+                                text = stringResource(R.string.auth_no_key_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = glass.textSecondary,
+                            )
+                        }
+                    }
+                }
             }
 
             AnimatedContent(

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -86,6 +87,8 @@ import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
+import com.example.ui.theme.bidiLtr
+import com.example.ui.theme.tabular
 import com.example.ui.viewmodel.FeedUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -145,7 +148,7 @@ fun HomeScreen(
         feedState.posts.filterNot { it.authorId in blockedIds }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
+    Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         SumerTopHeader(
             title = stringResource(R.string.app_name),
             actions = {
@@ -373,7 +376,7 @@ fun HomeScreen(
         var editedText by remember(post.id) { mutableStateOf(post.content) }
         AlertDialog(
             onDismissRequest = { editTargetPost = null },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.action_edit), color = glass.textPrimary) },
             text = {
                 GlassTextField(
@@ -492,6 +495,7 @@ fun PostFeedCard(
 ) {
     val glass = SumerTheme.glass
     val context = LocalContext.current
+    val shareViaLabel = stringResource(R.string.share_via_label)
     var menuExpanded by remember { mutableStateOf(false) }
     val likeScale by animateFloatAsState(
         targetValue = if (post.isLiked) 1.18f else 1f,
@@ -525,7 +529,7 @@ fun PostFeedCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "@${post.author?.username ?: "member"}",
+                    text = bidiLtr("@${post.author?.username ?: "member"}"),
                     style = MaterialTheme.typography.bodySmall,
                     color = glass.textSecondary,
                     maxLines = 1,
@@ -611,7 +615,7 @@ fun PostFeedCard(
                 )
             }
             if (post.likesCount > 0) {
-                Text("${post.likesCount}", style = MaterialTheme.typography.labelMedium, color = glass.textSecondary)
+                Text("${post.likesCount}", style = MaterialTheme.typography.labelMedium.tabular(), color = glass.textSecondary)
                 Spacer(Modifier.width(6.dp))
             }
             IconButton(onClick = onComment, modifier = Modifier.testTag("post_comment_${post.id}")) {
@@ -622,7 +626,7 @@ fun PostFeedCard(
                 )
             }
             if (post.commentsCount > 0) {
-                Text("${post.commentsCount}", style = MaterialTheme.typography.labelMedium, color = glass.textSecondary)
+                Text("${post.commentsCount}", style = MaterialTheme.typography.labelMedium.tabular(), color = glass.textSecondary)
                 Spacer(Modifier.width(6.dp))
             }
             IconButton(
@@ -631,7 +635,10 @@ fun PostFeedCard(
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, post.content.ifBlank { post.mediaUrl ?: "SumerGram post" })
                     }
-                    context.startActivity(Intent.createChooser(shareIntent, "Share via"))
+                    val chooser = Intent.createChooser(shareIntent, shareViaLabel).apply {
+                        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { context.startActivity(chooser) }
                 },
             ) {
                 Icon(

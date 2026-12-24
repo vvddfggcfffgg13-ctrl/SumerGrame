@@ -80,6 +80,8 @@ import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.bidiLtr
+import com.example.ui.theme.tabular
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,9 +111,9 @@ fun ProfileScreen(
     var followSheetTitle by remember { mutableStateOf<String?>(null) }
     var editTargetPost by remember { mutableStateOf<Post?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
+    Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         SumerTopHeader(
-            title = profile?.username?.let { "@$it" } ?: stringResource(R.string.nav_profile),
+            title = profile?.username?.let { bidiLtr("@$it") } ?: stringResource(R.string.nav_profile),
             actions = {
                 IconButton(onClick = onOpenNotifications) {
                     Icon(Icons.Outlined.Notifications, contentDescription = stringResource(R.string.notifications_title), tint = glass.textPrimary)
@@ -173,7 +175,7 @@ fun ProfileScreen(
                                 color = glass.textPrimary,
                             )
                             Text(
-                                text = "@${profile?.username ?: "member"}",
+                                text = bidiLtr("@${profile?.username ?: "member"}"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = glass.textSecondary,
                             )
@@ -256,7 +258,7 @@ fun ProfileScreen(
         var editedText by remember(post.id) { mutableStateOf(post.content) }
         AlertDialog(
             onDismissRequest = { editTargetPost = null },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.action_edit), color = glass.textPrimary) },
             text = {
                 GlassTextField(
@@ -347,7 +349,7 @@ fun ProfileScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(p.displayName, style = MaterialTheme.typography.titleSmall, color = glass.textPrimary)
-                                Text("@${p.username}", style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                                Text(bidiLtr("@${p.username}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
                             }
                         }
                     }
@@ -369,7 +371,7 @@ private fun StatColumn(label: String, count: Int, onClick: (() -> Unit)? = null)
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("$count", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = glass.textPrimary)
+        Text("$count", style = MaterialTheme.typography.titleLarge.tabular(), fontWeight = FontWeight.Bold, color = glass.textPrimary)
         Text(label, style = MaterialTheme.typography.labelSmall, color = glass.textSecondary)
     }
 }

@@ -48,7 +48,11 @@ import com.example.R
 import com.example.domain.MediaType
 import com.example.domain.Story
 import com.example.media.Media3VideoPlayer
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Pause
 import com.example.ui.components.LiquidAvatar
+import com.example.ui.theme.bidiLtr
 import kotlinx.coroutines.delay
 
 @Composable
@@ -93,6 +97,34 @@ fun StoryViewerOverlay(
             .fillMaxSize()
             .background(Color.Black),
     ) {
+        if (story.mediaType == MediaType.VIDEO) {
+            Media3VideoPlayer(
+                videoUrl = story.mediaUrl,
+                aspectRatio = 9f / 16f,
+                onBufferingChanged = { paused = it },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            AsyncImage(
+                model = story.mediaUrl,
+                contentDescription = story.caption.ifBlank { "Story" },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Top & Bottom Scrim
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent, Color.Black.copy(alpha = 0.68f))
+                    )
+                )
+        )
+
+        // Tap navigation zones sit ABOVE media and BELOW interactive controls
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -126,32 +158,6 @@ fun StoryViewerOverlay(
                     }
             )
         }
-        if (story.mediaType == MediaType.VIDEO) {
-            Media3VideoPlayer(
-                videoUrl = story.mediaUrl,
-                aspectRatio = 9f / 16f,
-                onBufferingChanged = { paused = it },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            AsyncImage(
-                model = story.mediaUrl,
-                contentDescription = story.caption.ifBlank { "Story" },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        // Top & Bottom Scrim
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent, Color.Black.copy(alpha = 0.68f))
-                    )
-                )
-        )
 
         Column(
             modifier = Modifier
@@ -204,10 +210,34 @@ fun StoryViewerOverlay(
                         color = Color.White,
                     )
                     Text(
-                        text = "@${story.author?.username ?: "member"}",
+                        text = bidiLtr("@${story.author?.username ?: "member"}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.72f),
                     )
+                }
+                if (paused) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Pause,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.story_paused_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close), tint = Color.White)

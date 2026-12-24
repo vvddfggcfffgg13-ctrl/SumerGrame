@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -51,18 +53,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.domain.CallPhase
 import com.example.domain.Story
 import com.example.ui.components.GlassBottomNavBar
+import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.NavTabItem
+import com.example.ui.components.SumerGramSplashOverlay
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ChannelRoomScreen
 import com.example.ui.screens.ChatsInboxScreen
@@ -116,12 +123,25 @@ class MainActivity : ComponentActivity() {
                 baseContext.createConfigurationContext(config)
             }
 
-            CompositionLocalProvider(LocalContext provides localizedContext) {
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
+                LocalOnBackPressedDispatcherOwner provides this@MainActivity,
+                LocalLifecycleOwner provides this@MainActivity,
+                LocalViewModelStoreOwner provides this@MainActivity,
+            ) {
                 SumerGramTheme(
                     themeMode = prefs.themeMode,
                     isArabic = isArabic,
                 ) {
-                    SumerGramRoot(mainVm = mainVm, socialVm = socialVm, messagingVm = messagingVm)
+                    var showSplash by remember { mutableStateOf(true) }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        SumerGramRoot(mainVm = mainVm, socialVm = socialVm, messagingVm = messagingVm)
+                        SumerGramSplashOverlay(
+                            visible = showSplash,
+                            onFinished = { showSplash = false },
+                        )
+                    }
                 }
             }
         }
@@ -172,6 +192,7 @@ private fun SumerGramRoot(
     val recorderAmplitude by messagingVm.recorderAmplitude.collectAsStateWithLifecycle()
     val inboxLoading by messagingVm.loading.collectAsStateWithLifecycle()
     val inboxError by messagingVm.error.collectAsStateWithLifecycle()
+    val recentEmojis by messagingVm.recentEmojis.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val appContext = LocalContext.current
@@ -259,7 +280,10 @@ private fun SumerGramRoot(
         NavTabItem(Routes.PROFILE, stringResource(R.string.nav_profile), Icons.Rounded.Person, Icons.Outlined.PersonOutline, testTag = "nav_profile"),
     )
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
+    val saveableStateHolder = rememberSaveableStateHolder()
+
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isExpanded = maxWidth >= 840.dp
 
         val mainContent: @Composable () -> Unit = {
@@ -268,6 +292,7 @@ private fun SumerGramRoot(
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "main_tabs",
             ) { route ->
+                saveableStateHolder.SaveableStateProvider(route) {
                 when (route) {
                     Routes.HOME -> HomeScreen(
                         feedState = feedState,
@@ -398,6 +423,7 @@ private fun SumerGramRoot(
                         contentBottomPadding = if (isExpanded) 24.dp else 108.dp,
                     )
                 }
+                }
             }
         }
 
@@ -453,6 +479,8 @@ private fun SumerGramRoot(
                 isRecording = isRecordingVoice,
                 recordingSeconds = recordingSeconds,
                 recorderAmplitude = recorderAmplitude,
+                recentEmojis = recentEmojis,
+                onEmojiUsed = messagingVm::recordRecentEmoji,
                 onBack = messagingVm::closeConversation,
                 onStartVoiceCall = startVoiceCallChecked,
                 onSendOrEditText = messagingVm::sendOrEditText,
@@ -547,6 +575,7 @@ private fun SumerGramRoot(
                 containerColor = glass.glassElevated,
                 contentColor = glass.textPrimary,
             )
+        }
         }
     }
 }

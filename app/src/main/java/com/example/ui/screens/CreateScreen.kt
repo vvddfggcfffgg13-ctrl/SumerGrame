@@ -57,6 +57,7 @@ import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
+import com.example.ui.components.glassSpecularRim
 import com.example.ui.theme.SumerTheme
 
 @Composable
@@ -102,7 +103,7 @@ fun CreateScreen(
         stringResource(R.string.create_tab_channel),
     )
 
-    Column(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
+    Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         SumerTopHeader(title = stringResource(R.string.create_title))
 
         Column(
@@ -194,9 +195,9 @@ fun CreateScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(if (tab == 1) 4f / 5f else 16f / 10f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(glass.canvas)
-                            .border(0.75.dp, glass.glassBorder, RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(glass.canvas.copy(alpha = 0.65f))
+                            .border(0.85.dp, glassSpecularRim(glass), RoundedCornerShape(18.dp))
                             .clickable {
                                 mediaPicker.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)

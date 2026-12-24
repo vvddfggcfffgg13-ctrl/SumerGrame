@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import android.util.Log
 import com.example.data.local.AppPreferences
 import com.example.data.local.SecureSessionStore
 import com.example.data.remote.SupabaseHttpClient
@@ -43,8 +44,16 @@ class SumerGramApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        container.authProfileRepo.currentUserId?.let { userId ->
-            container.realtimeClient.connect(userId)
+        val userId = runCatching { container.authProfileRepo.currentUserId }
+            .onFailure { Log.w(TAG, "Session restore deferred: ${it.javaClass.simpleName}") }
+            .getOrNull()
+        if (!userId.isNullOrBlank()) {
+            runCatching { container.realtimeClient.connect(userId) }
+                .onFailure { Log.w(TAG, "Realtime connect deferred: ${it.javaClass.simpleName}") }
         }
+    }
+
+    companion object {
+        private const val TAG = "SumerGramApp"
     }
 }

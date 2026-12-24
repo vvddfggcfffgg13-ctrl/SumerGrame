@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,7 +65,9 @@ import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
+import com.example.ui.components.glassSpecularRim
 import com.example.ui.theme.SumerTheme
+import com.example.ui.theme.bidiLtr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,7 +95,7 @@ fun ExploreScreen(
         stringResource(R.string.explore_tab_channels),
     )
 
-    Column(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
+    Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         SumerTopHeader(title = stringResource(R.string.nav_explore))
 
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -137,8 +140,9 @@ fun ExploreScreen(
                                 Box(
                                     modifier = Modifier
                                         .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(glass.glassFill)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(glass.glassFill.copy(alpha = 0.85f))
+                                        .border(0.75.dp, glassSpecularRim(glass, subtle = true), RoundedCornerShape(16.dp))
                                         .clickable { selectedPost = post },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -187,7 +191,7 @@ fun ExploreScreen(
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(person.displayName, style = MaterialTheme.typography.titleSmall, color = glass.textPrimary)
-                                            Text("@${person.username}", style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                                            Text(bidiLtr("@${person.username}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
                                         }
                                         if (person.id != myUserId) {
                                             IconButton(onClick = { onMessageUser(person) }) {
@@ -264,7 +268,7 @@ fun ExploreScreen(
     selectedPost?.let { post ->
         ModalBottomSheet(
             onDismissRequest = { selectedPost = null },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = glass.glassElevated.copy(alpha = 0.96f),
         ) {
             Column(
                 modifier = Modifier
@@ -277,7 +281,7 @@ fun ExploreScreen(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(post.author?.displayName ?: "SumerGram User", style = MaterialTheme.typography.titleSmall, color = glass.textPrimary)
-                        Text("@${post.author?.username ?: "member"}", style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                        Text(bidiLtr("@${post.author?.username ?: "member"}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
                     }
                 }
                 if (!post.mediaUrl.isNullOrBlank()) {

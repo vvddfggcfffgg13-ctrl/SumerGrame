@@ -5,9 +5,12 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,9 +35,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -46,10 +53,14 @@ import com.example.R
 import com.example.domain.CallPhase
 import com.example.domain.VoiceCallSession
 import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.iosPressScale
 import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.IceCyan
 import com.example.ui.theme.MintOnline
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.RoseDestructive
+import com.example.ui.theme.bidiLtr
+import com.example.ui.theme.tabular
 import java.util.Locale
 
 @Composable
@@ -72,11 +83,13 @@ fun VoiceCallOverlay(
         CallPhase.INCOMING_RINGING -> stringResource(R.string.call_incoming)
         CallPhase.CONNECTING -> stringResource(R.string.call_connecting)
         CallPhase.RECONNECTING -> stringResource(R.string.call_reconnecting)
-        CallPhase.CONNECTED -> String.format(
-            Locale.US,
-            "%02d:%02d",
-            session.durationSeconds / 60,
-            session.durationSeconds % 60,
+        CallPhase.CONNECTED -> bidiLtr(
+            String.format(
+                Locale.US,
+                "%02d:%02d",
+                session.durationSeconds / 60,
+                session.durationSeconds % 60,
+            )
         )
         CallPhase.FAILED -> session.statusMessage ?: stringResource(R.string.call_failed)
         else -> stringResource(R.string.call_ended)
@@ -85,11 +98,39 @@ fun VoiceCallOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBlack)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .background(ObsidianBlack),
     ) {
+        // Atmospheric optical refraction aura for voice calls
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val accentColor = when (session.phase) {
+                CallPhase.CONNECTED -> MintOnline
+                CallPhase.FAILED -> RoseDestructive
+                else -> ElectricBlue
+            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accentColor.copy(alpha = 0.24f), Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.34f),
+                    radius = size.minDimension * 0.72f,
+                ),
+                radius = size.minDimension * 0.72f,
+                center = Offset(size.width * 0.5f, size.height * 0.34f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(IceCyan.copy(alpha = 0.12f), Color.Transparent),
+                    center = Offset(size.width * 0.3f, size.height * 0.78f),
+                    radius = size.minDimension * 0.58f,
+                ),
+                radius = size.minDimension * 0.58f,
+                center = Offset(size.width * 0.3f, size.height * 0.78f),
+            )
+        }
         Column(
-            modifier = Modifier.fillMaxSize().padding(28.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(24.dp))
@@ -115,7 +156,7 @@ fun VoiceCallOverlay(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = statusText,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.tabular(),
                 color = when (session.phase) {
                     CallPhase.CONNECTED -> MintOnline
                     CallPhase.FAILED -> RoseDestructive
@@ -191,20 +232,33 @@ private fun CallActionButton(
     onClick: () -> Unit,
     testTag: String,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .size(66.dp)
+                .iosPressScale(pressed, 0.92f)
+                .size(68.dp)
                 .clip(CircleShape)
-                .background(bgColor)
-                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                .clickable(onClick = onClick)
+                .background(if (bgColor == Color(0xFF1C1C1E)) Color(0x8A26262E) else bgColor)
+                .border(
+                    width = 0.9.dp,
+                    brush = Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))
+                    ),
+                    shape = CircleShape,
+                )
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
                 .testTag(testTag),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.height(8.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.86f))
     }
 }

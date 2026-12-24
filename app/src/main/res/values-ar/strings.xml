@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">سومرغرام</string>
+    <string name="app_name">SumerGram</string>
 
     <!-- Navigation -->
     <string name="nav_home">الرئيسية</string>
@@ -110,6 +110,18 @@
     <string name="action_leave_channel">مغادرة القناة</string>
     <string name="document_open_label">مستند</string>
     <string name="emoji_picker_title">الإيموجي</string>
+    <string name="emoji_search_hint">ابحث عن إيموجي…</string>
+    <string name="emoji_cat_recent">الأخيرة</string>
+    <string name="emoji_cat_smileys">الوجوه</string>
+    <string name="emoji_cat_gestures">الحركات</string>
+    <string name="emoji_cat_nature">الطبيعة</string>
+    <string name="emoji_cat_food">الطعام</string>
+    <string name="emoji_cat_objects">الأشياء</string>
+    <string name="emoji_empty_recent">اضغط على أي إيموجي ليظهر هنا.</string>
+    <string name="emoji_no_results">لا توجد إيموجي مطابقة.</string>
+    <string name="share_via_label">مشاركة عبر</string>
+    <string name="story_paused_label">متوقف مؤقتاً</string>
+    <string name="splash_tagline">تواصل انسيابي</string>
 
     <!-- Voice Calls -->
     <string name="call_voice_only">مكالمة صوتية</string>

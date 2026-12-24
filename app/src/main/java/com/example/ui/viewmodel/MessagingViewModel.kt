@@ -16,9 +16,11 @@ import com.example.domain.Profile
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -63,6 +65,9 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+
+    val recentEmojis: StateFlow<List<String>> = container.preferences.recentEmojisFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var recordJob: Job? = null
 
@@ -152,6 +157,13 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearError() {
         _error.value = null
+    }
+
+    fun recordRecentEmoji(emoji: String) {
+        if (emoji.isBlank()) return
+        viewModelScope.launch {
+            container.preferences.recordRecentEmoji(emoji)
+        }
     }
 
     fun setReplyTarget(msg: ChatMessage?) {

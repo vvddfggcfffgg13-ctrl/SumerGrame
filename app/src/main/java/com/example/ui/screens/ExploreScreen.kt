@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.Groups
@@ -76,6 +78,7 @@ import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.RichSocialText
 import com.example.ui.components.SpoilerMediaOverlay
+import com.example.ui.components.SpoilerText
 import com.example.ui.components.SumerGlassSpinner
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
@@ -102,8 +105,10 @@ fun ExploreScreen(
     onJoinChannel: (Channel) -> Unit,
     onOpenChannel: (Channel) -> Unit,
     onAutoLoad: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     contentBottomPadding: Dp = 100.dp,
 ) {
+    if (onBack != null) BackHandler(onBack = onBack)
     val glass = SumerTheme.glass
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedPost by remember { mutableStateOf<Post?>(null) }
@@ -124,7 +129,20 @@ fun ExploreScreen(
     val filteredPeople = remember(people, blockedIds) { people.filterNot { it.id in blockedIds || it.isSuspended } }
 
     Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
-        SumerTopHeader(title = stringResource(R.string.nav_explore))
+        SumerTopHeader(
+            title = stringResource(R.string.nav_explore),
+            leading = if (onBack != null) {
+                {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = glass.textPrimary,
+                        )
+                    }
+                }
+            } else null,
+        )
 
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             IOSSearchBar(
@@ -415,7 +433,15 @@ fun ExploreScreen(
                 }
                 if (post.displayText.isNotBlank()) {
                     Spacer(Modifier.height(12.dp))
-                    RichSocialText(text = post.displayText, style = MaterialTheme.typography.bodyLarge, color = glass.textPrimary)
+                    SpoilerText(
+                        text = post.displayText,
+                        forceSpoiler = post.isSpoiler,
+                        highlightSocialTokens = true,
+                        style = MaterialTheme.typography.bodyLarge,
+                        textColor = glass.textPrimary,
+                        accentColor = glass.accentSecondary,
+                        testTagPrefix = "explore_caption_spoiler_${post.id}",
+                    )
                 }
             }
         }

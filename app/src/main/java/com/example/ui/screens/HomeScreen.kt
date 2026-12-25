@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import android.content.Intent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -32,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -96,6 +98,7 @@ import com.example.ui.components.NameWithBadge
 import com.example.ui.components.RichSocialText
 import com.example.ui.components.SGStatusPill
 import com.example.ui.components.SpoilerMediaOverlay
+import com.example.ui.components.SpoilerText
 import com.example.ui.components.SumerGlassSpinner
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
@@ -133,8 +136,10 @@ fun HomeScreen(
     onNavigateExplore: () -> Unit,
     externalCommentPost: Post? = null,
     onExternalCommentHandled: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     contentBottomPadding: Dp = 100.dp,
 ) {
+    if (onBack != null) BackHandler(onBack = onBack)
     val glass = SumerTheme.glass
     val listState = rememberLazyListState()
     var commentSheetPost by remember { mutableStateOf<Post?>(null) }
@@ -175,6 +180,17 @@ fun HomeScreen(
     Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         SumerTopHeader(
             title = stringResource(R.string.app_name),
+            leading = if (onBack != null) {
+                {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = glass.textPrimary,
+                        )
+                    }
+                }
+            } else null,
             actions = {
                 Box(
                     modifier = Modifier
@@ -774,10 +790,14 @@ fun PostFeedCard(
 
         if (post.displayText.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
-            RichSocialText(
+            SpoilerText(
                 text = post.displayText,
+                forceSpoiler = post.isSpoiler,
+                highlightSocialTokens = true,
                 style = MaterialTheme.typography.bodyLarge,
-                color = glass.textPrimary,
+                textColor = glass.textPrimary,
+                accentColor = glass.accentSecondary,
+                testTagPrefix = "post_caption_spoiler_${post.id}",
             )
         }
 

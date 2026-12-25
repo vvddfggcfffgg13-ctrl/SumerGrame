@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.GridView
@@ -143,8 +144,10 @@ fun ProfileScreen(
     onDeletePost: (Post) -> Unit = {},
     onTogglePinPost: (Post) -> Unit = {},
     onShowMessage: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
     contentBottomPadding: Dp = 104.dp,
 ) {
+    if (onBack != null) BackHandler(onBack = onBack)
     val glass = SumerTheme.glass
     var tab by remember { mutableIntStateOf(0) } // 0=Posts, 1=Media, 2=Saved
     var showEditSheet by remember { mutableStateOf(false) }
@@ -173,6 +176,17 @@ fun ProfileScreen(
     Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         SumerTopHeader(
             title = profile?.username?.let { bidiLtr("@$it") } ?: stringResource(R.string.nav_profile),
+            leading = if (onBack != null) {
+                {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = glass.textPrimary,
+                        )
+                    }
+                }
+            } else null,
             actions = {
                 if (profile?.isDeveloper == true) {
                     IconButton(onClick = onOpenAdminDashboard, modifier = Modifier.size(48.dp).testTag("profile_admin_button")) {
@@ -684,12 +698,19 @@ private fun NotificationRow(n: AppNotification, onClick: () -> Unit) {
 fun SettingsScreen(
     preferences: UserPreferences,
     currentUserId: String?,
+    profile: Profile? = null,
+    unreadNotificationsCount: Int = 0,
+    showBackButton: Boolean = true,
+    contentBottomPadding: Dp = 24.dp,
     savedAccounts: List<SavedAccountMeta> = emptyList(),
     blockedProfiles: List<Profile> = emptyList(),
     blockedCount: Int,
     cacheSizeFormatted: String = "0 B",
     isDeveloper: Boolean = false,
     onBack: () -> Unit,
+    onOpenProfile: (() -> Unit)? = null,
+    onOpenNotifications: (() -> Unit)? = null,
+    onOpenVerification: (() -> Unit)? = null,
     onOpenAdminDashboard: () -> Unit = {},
     onSetTheme: (ThemeMode) -> Unit,
     onSetLanguage: (String) -> Unit,
@@ -719,7 +740,7 @@ fun SettingsScreen(
     onShowMessage: (String) -> Unit = {},
     onSignOut: () -> Unit,
 ) {
-    BackHandler { onBack() }
+    BackHandler(enabled = showBackButton) { onBack() }
     val glass = SumerTheme.glass
     var showBlockedSheet by remember { mutableStateOf(false) }
     var showChangeEmailDialog by remember { mutableStateOf(false) }
@@ -730,17 +751,108 @@ fun SettingsScreen(
         Column(modifier = Modifier.fillMaxSize()) {
         SumerTopHeader(
             title = stringResource(R.string.settings_title),
-            leading = {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = glass.textPrimary)
+            leading = if (showBackButton) {
+                {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = glass.textPrimary)
+                    }
                 }
-            },
+            } else null,
+            actions = if (onOpenNotifications != null) {
+                {
+                    IconButton(
+                        onClick = onOpenNotifications,
+                        modifier = Modifier.size(48.dp).testTag("settings_notifications_button"),
+                    ) {
+                        Box {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = stringResource(R.string.notifications_title),
+                                tint = glass.textPrimary,
+                            )
+                            if (unreadNotificationsCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(glass.destructive)
+                                        .border(1.dp, glass.canvas, CircleShape),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else null,
         )
         LazyColumn(
-            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
-            contentPadding = PaddingValues(14.dp),
+            modifier = if (showBackButton) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier,
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = contentBottomPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (profile != null && onOpenProfile != null) {
+                item(key = "settings_profile_card") {
+                    IOSSettingsGroup(elevated = true) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenProfile)
+                                .testTag("settings_open_profile_card")
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LiquidAvatar(
+                                imageUrl = profile.avatarUrl,
+                                displayName = profile.resolvedFullName,
+                                size = 58.dp,
+                                showOnlineDot = profile.isOnline,
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                NameWithBadge(
+                                    name = profile.resolvedFullName,
+                                    isVerified = profile.isVerified,
+                                    verifiedStyle = profile.verifiedStyle,
+                                    verifiedColorKey = profile.verifiedColorKey,
+                                    isDeveloper = profile.isDeveloper,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    badgeSize = 15.dp,
+                                )
+                                Text(
+                                    text = bidiLtr("@${profile.username}"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = glass.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_open_profile),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = glass.accent,
+                                    maxLines = 1,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = glass.textTertiary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        if (onOpenVerification != null) {
+                            IOSHairlineDivider(indented = true)
+                            IOSSettingsRow(
+                                title = stringResource(R.string.verification_title),
+                                subtitle = if (profile.isVerified) stringResource(R.string.verification_verified_label) else stringResource(R.string.verification_request_cta),
+                                icon = Icons.Rounded.Verified,
+                                iconBackground = IosAccentBlue,
+                                showChevron = true,
+                                onClick = onOpenVerification,
+                            )
+                        }
+                    }
+                }
+            }
             if (isDeveloper) {
                 item {
                     IOSSettingsGroup(elevated = true) {

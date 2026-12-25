@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -66,6 +67,7 @@ import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -129,6 +131,8 @@ import com.example.ui.components.IOSSettingsGroup
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.NameWithBadge
+import com.example.ui.components.SpoilerCodec
+import com.example.ui.components.SpoilerText
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.components.iosMessageBubbleShape
 import com.example.ui.studio.MediaStudioScreen
@@ -154,12 +158,15 @@ fun ChatsInboxScreen(
     onToggleConversationFlag: (Conversation, String) -> Unit = { _, _ -> },
     onDeleteConversation: (Conversation) -> Unit = {},
     onCallFromLog: (Profile, CallType) -> Unit = { _, _ -> },
+    onOpenFeed: (() -> Unit)? = null,
     contentBottomPadding: Dp = 100.dp,
 ) {
     val glass = SumerTheme.glass
     var filterTab by remember { mutableIntStateOf(0) } // 0=All, 1=Unread, 2=Channels, 3=Archived
     var searchQuery by remember { mutableStateOf("") }
     var showCallLogs by remember { mutableStateOf(false) }
+    val hiddenPreviewLabel = stringResource(R.string.spoiler_hidden_preview)
+    val tapToChatLabel = stringResource(R.string.chats_tap_to_chat)
 
     val filterLabels = listOf(
         stringResource(R.string.chats_filter_all),
@@ -194,6 +201,18 @@ fun ChatsInboxScreen(
         SumerTopHeader(
             title = stringResource(R.string.chats_title),
             actions = {
+                if (onOpenFeed != null) {
+                    IconButton(
+                        onClick = onOpenFeed,
+                        modifier = Modifier.size(48.dp).testTag("chats_open_feed_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DynamicFeed,
+                            contentDescription = stringResource(R.string.chats_open_feed),
+                            tint = glass.textPrimary,
+                        )
+                    }
+                }
                 IconButton(onClick = { showCallLogs = true }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.History, contentDescription = stringResource(R.string.call_logs_title), tint = glass.textPrimary)
                 }
@@ -309,20 +328,23 @@ fun ChatsInboxScreen(
                                     ) {
                                         LiquidAvatar(
                                             imageUrl = conv.peer?.avatarUrl,
-                                            displayName = conv.peer?.displayName ?: "User",
-                                            size = 48.dp,
+                                            displayName = conv.peer?.resolvedFullName ?: "User",
+                                            size = 52.dp,
                                             showOnlineDot = conv.peer?.isOnline == true,
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
                                                 NameWithBadge(
                                                     name = conv.peer?.resolvedFullName ?: "Conversation",
                                                     isVerified = conv.peer?.isVerified == true,
                                                     verifiedStyle = conv.peer?.verifiedStyle,
                                                     verifiedColorKey = conv.peer?.verifiedColorKey,
                                                     isDeveloper = conv.peer?.isDeveloper == true,
-                                                    style = MaterialTheme.typography.titleSmall,
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                                     badgeSize = 14.dp,
                                                     modifier = Modifier.weight(1f, fill = false),
                                                 )
@@ -334,24 +356,64 @@ fun ChatsInboxScreen(
                                                     Spacer(Modifier.width(4.dp))
                                                     Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = "Muted", tint = glass.textTertiary, modifier = Modifier.size(13.dp))
                                                 }
+                                                Spacer(Modifier.weight(1f))
+                                                val timeLabel = formatCompactTimestamp(conv.lastMessageAt)
+                                                if (timeLabel.isNotEmpty()) {
+                                                    Text(
+                                                        text = timeLabel,
+                                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                                        color = if (conv.unreadCount > 0) glass.accent else glass.textTertiary,
+                                                        maxLines = 1,
+                                                    )
+                                                }
                                             }
-                                            Text(
-                                                text = conv.lastMessage.ifBlank { "Tap to chat" },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = glass.textSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        if (conv.unreadCount > 0) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(22.dp)
-                                                    .clip(CircleShape)
-                                                    .background(glass.accent),
-                                                contentAlignment = Alignment.Center,
+                                            Spacer(Modifier.height(3.dp))
+                                            val isLastSpoiler = SpoilerCodec.hasSpoiler(conv.lastMessage)
+                                            val previewText = when {
+                                                conv.lastMessage.isBlank() -> tapToChatLabel
+                                                isLastSpoiler -> SpoilerCodec.maskPreview(conv.lastMessage, hiddenPreviewLabel)
+                                                else -> conv.lastMessage
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Text("${conv.unreadCount}", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                                if (isLastSpoiler) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.VisibilityOff,
+                                                        contentDescription = null,
+                                                        tint = glass.accent,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                }
+                                                Text(
+                                                    text = previewText,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (conv.unreadCount > 0) glass.textPrimary else glass.textSecondary,
+                                                    fontWeight = if (conv.unreadCount > 0) FontWeight.Medium else FontWeight.Normal,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                if (conv.unreadCount > 0) {
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
+                                                            .clip(CircleShape)
+                                                            .background(glass.accent)
+                                                            .padding(horizontal = 6.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Text(
+                                                            text = if (conv.unreadCount > 99) "99+" else "${conv.unreadCount}",
+                                                            style = MaterialTheme.typography.labelSmall.tabular(),
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color.White,
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                         Box {
@@ -486,6 +548,7 @@ fun DirectChatScreen(
     val glass = SumerTheme.glass
     val context = LocalContext.current
     var draft by remember(editTarget?.id) { mutableStateOf(editTarget?.content.orEmpty()) }
+    var sendAsSpoiler by remember(editTarget?.id) { mutableStateOf(false) }
     var showEmojiPicker by remember { mutableStateOf(false) }
     var showMediaStudio by remember { mutableStateOf(false) }
     var showSearchBar by remember { mutableStateOf(false) }
@@ -493,6 +556,7 @@ fun DirectChatScreen(
     var forwardTarget by remember { mutableStateOf<ChatMessage?>(null) }
     val listState = rememberLazyListState()
     val micDeniedMsg = stringResource(R.string.chat_voice_permission_needed)
+    val hiddenPreviewLabel = stringResource(R.string.spoiler_hidden_preview)
 
     if (showMediaStudio) {
         MediaStudioScreen(
@@ -596,7 +660,7 @@ fun DirectChatScreen(
                 Icon(Icons.Rounded.PushPin, contentDescription = null, tint = glass.accent, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "${stringResource(R.string.chat_pinned_label)}: ${pinnedChatMessage.content}",
+                    text = "${stringResource(R.string.chat_pinned_label)}: ${SpoilerCodec.maskPreview(pinnedChatMessage.content, hiddenPreviewLabel)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = glass.textPrimary,
                     maxLines = 1,
@@ -655,7 +719,7 @@ fun DirectChatScreen(
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                 ) {
                                     Text(
-                                        text = quoted.content.ifBlank { "Media" },
+                                        text = SpoilerCodec.maskPreview(quoted.content.ifBlank { "Media" }, hiddenPreviewLabel),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = (if (isMine) Color.White else glass.textSecondary).copy(alpha = 0.85f),
                                         maxLines = 1,
@@ -721,14 +785,25 @@ fun DirectChatScreen(
                                 }
                             }
                             if (msg.content.isNotBlank() && msg.mediaType != MediaType.AUDIO) {
-                                Text(
-                                    text = if (msg.isDeleted) stringResource(R.string.chat_deleted_label) else msg.content,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isMine) Color.White else glass.textPrimary,
-                                )
+                                if (msg.isDeleted) {
+                                    Text(
+                                        text = stringResource(R.string.chat_deleted_label),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = (if (isMine) Color.White else glass.textSecondary).copy(alpha = 0.72f),
+                                    )
+                                } else {
+                                    SpoilerText(
+                                        text = msg.content,
+                                        onLightBubble = isMine,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        textColor = if (isMine) Color.White else glass.textPrimary,
+                                        accentColor = if (isMine) Color.White else glass.accentSecondary,
+                                        testTagPrefix = "chat_msg_spoiler_${msg.id}",
+                                    )
+                                }
                             }
                             Row(
-                                modifier = Modifier.align(Alignment.End),
+                                modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (msg.isPinned) {
@@ -743,8 +818,17 @@ fun DirectChatScreen(
                                     )
                                     Spacer(Modifier.width(4.dp))
                                 }
+                                val msgTime = formatCompactTimestamp(msg.createdAt)
+                                if (msgTime.isNotEmpty()) {
+                                    Text(
+                                        text = msgTime,
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        color = (if (isMine) Color.White else glass.textTertiary).copy(alpha = 0.74f),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                }
                                 if (isMine && msg.isRead) {
-                                    Icon(Icons.Rounded.DoneAll, contentDescription = "Read", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Rounded.DoneAll, contentDescription = "Read", tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(14.dp))
                                 }
                             }
                         }
@@ -840,16 +924,39 @@ fun DirectChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (editTarget != null) "${stringResource(R.string.action_edit)}: ${editTarget.content}"
-                    else "${stringResource(R.string.action_reply)}: ${replyTarget?.content.orEmpty()}",
+                    text = if (editTarget != null) "${stringResource(R.string.action_edit)}: ${SpoilerCodec.maskPreview(editTarget.content, hiddenPreviewLabel)}"
+                    else "${stringResource(R.string.action_reply)}: ${SpoilerCodec.maskPreview(replyTarget?.content.orEmpty(), hiddenPreviewLabel)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = glass.accentSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = { onReply(null); onEdit(null); draft = "" }, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = { onReply(null); onEdit(null); draft = ""; sendAsSpoiler = false }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = glass.textSecondary)
+                }
+            }
+        }
+
+        // Spoiler composer active strip
+        if (sendAsSpoiler && !isRecording && pendingVoicePreview == null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(glass.accent.copy(alpha = 0.14f))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = glass.accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.spoiler_composer_active),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = glass.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { sendAsSpoiler = false }) {
+                    Text(stringResource(R.string.action_cancel), color = glass.accent)
                 }
             }
         }
@@ -923,6 +1030,33 @@ fun DirectChatScreen(
                     IconButton(onClick = { showEmojiPicker = true }, modifier = Modifier.size(48.dp).testTag("chat_emoji_button")) {
                         Icon(Icons.Outlined.SentimentSatisfied, contentDescription = stringResource(R.string.emoji_picker_title), tint = glass.textSecondary)
                     }
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            sendAsSpoiler = !sendAsSpoiler
+                        },
+                        modifier = Modifier.size(48.dp).testTag("chat_spoiler_toggle_button"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (sendAsSpoiler) glass.accent.copy(alpha = 0.22f) else Color.Transparent)
+                                .border(
+                                    width = if (sendAsSpoiler) 0.9.dp else 0.dp,
+                                    color = if (sendAsSpoiler) glass.accent else Color.Transparent,
+                                    shape = CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = stringResource(R.string.spoiler_toggle_composer),
+                                tint = if (sendAsSpoiler) glass.accent else glass.textSecondary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
                     IconButton(onClick = { showMediaStudio = true }, modifier = Modifier.size(48.dp).testTag("chat_studio_button")) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.studio_title), tint = glass.accent)
                     }
@@ -955,8 +1089,10 @@ fun DirectChatScreen(
                                 .size(48.dp)
                                 .clickable {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSendOrEditText(draft)
+                                    val outgoing = if (sendAsSpoiler) SpoilerCodec.wrapAsSpoiler(draft) else draft
+                                    onSendOrEditText(outgoing)
                                     draft = ""
+                                    sendAsSpoiler = false
                                 }
                                 .testTag("chat_send_button"),
                             contentAlignment = Alignment.Center,
@@ -1056,9 +1192,11 @@ fun ChannelRoomScreen(
     val glass = SumerTheme.glass
     val context = LocalContext.current
     var draft by remember { mutableStateOf("") }
+    var sendAsSpoiler by remember { mutableStateOf(false) }
     var showMembersSheet by remember { mutableStateOf(false) }
     var showInviteDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val hiddenPreviewLabel = stringResource(R.string.spoiler_hidden_preview)
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -1119,7 +1257,7 @@ fun ChannelRoomScreen(
                 Icon(Icons.Rounded.PushPin, contentDescription = null, tint = glass.accent, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "${stringResource(R.string.chat_pinned_label)}: ${pinnedMessage.content}",
+                    text = "${stringResource(R.string.chat_pinned_label)}: ${SpoilerCodec.maskPreview(pinnedMessage.content, hiddenPreviewLabel)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = glass.textPrimary,
                     maxLines = 1,
@@ -1176,8 +1314,37 @@ fun ChannelRoomScreen(
                     }
                     if (msg.content.isNotBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(msg.content, style = MaterialTheme.typography.bodyMedium, color = glass.textPrimary)
+                        SpoilerText(
+                            text = msg.content,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textColor = glass.textPrimary,
+                            accentColor = glass.accentSecondary,
+                            highlightSocialTokens = true,
+                            testTagPrefix = "channel_msg_spoiler_${msg.id}",
+                        )
                     }
+                }
+            }
+        }
+
+        if (sendAsSpoiler) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(glass.accent.copy(alpha = 0.14f))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = glass.accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.spoiler_composer_active),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = glass.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { sendAsSpoiler = false }) {
+                    Text(stringResource(R.string.action_cancel), color = glass.accent)
                 }
             }
         }
@@ -1194,6 +1361,16 @@ fun ChannelRoomScreen(
             IconButton(onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Attach media", tint = glass.textSecondary)
             }
+            IconButton(
+                onClick = { sendAsSpoiler = !sendAsSpoiler },
+                modifier = Modifier.size(48.dp).testTag("channel_spoiler_toggle_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.VisibilityOff,
+                    contentDescription = stringResource(R.string.spoiler_toggle_composer),
+                    tint = if (sendAsSpoiler) glass.accent else glass.textSecondary,
+                )
+            }
             IOSComposerPill(
                 value = draft,
                 onValueChange = { draft = it },
@@ -1205,8 +1382,10 @@ fun ChannelRoomScreen(
                     .size(48.dp)
                     .clickable {
                         if (draft.isNotBlank()) {
-                            onSendMessage(draft, null, false)
+                            val outgoing = if (sendAsSpoiler) SpoilerCodec.wrapAsSpoiler(draft) else draft
+                            onSendMessage(outgoing, null, false)
                             draft = ""
+                            sendAsSpoiler = false
                         }
                     },
                 contentAlignment = Alignment.Center,

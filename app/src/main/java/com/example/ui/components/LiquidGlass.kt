@@ -647,10 +647,12 @@ data class NavTabItem(
     val unselectedIcon: ImageVector,
     val badgeCount: Int = 0,
     val testTag: String,
+    val isProminentCenter: Boolean = false,
 )
 
 /**
- * Floating iOS 26 Liquid Glass tab bar capsule with specular rim border and spring active pill.
+ * Floating iOS 26 Liquid Glass tab bar capsule with specular rim border,
+ * spring active pill, and optional prominent center Create/Post button.
  */
 @Composable
 fun GlassBottomNavBar(
@@ -668,25 +670,25 @@ fun GlassBottomNavBar(
             val solid = glass.glassElevated.copy(alpha = 1f)
             Brush.verticalGradient(listOf(solid, solid))
         } else if (glass.isDark) {
-            Brush.verticalGradient(listOf(glass.glassElevated.copy(alpha = 0.84f), glass.glassFill.copy(alpha = 0.76f)))
+            Brush.verticalGradient(listOf(glass.glassElevated.copy(alpha = 0.86f), glass.glassFill.copy(alpha = 0.78f)))
         } else {
-            Brush.verticalGradient(listOf(glass.glassElevated.copy(alpha = 0.94f), glass.canvas.copy(alpha = 0.86f)))
+            Brush.verticalGradient(listOf(glass.glassElevated.copy(alpha = 0.95f), glass.canvas.copy(alpha = 0.88f)))
         }
     }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (glass.isDark) 20.dp else 14.dp,
+                    elevation = if (glass.isDark) 22.dp else 14.dp,
                     shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = if (glass.isDark) 0.52f else 0.14f),
-                    spotColor = Color.Black.copy(alpha = if (glass.isDark) 0.52f else 0.14f),
+                    ambientColor = Color.Black.copy(alpha = if (glass.isDark) 0.54f else 0.14f),
+                    spotColor = Color.Black.copy(alpha = if (glass.isDark) 0.54f else 0.14f),
                 )
                 .clip(CircleShape)
                 .background(brush = capsuleFill)
@@ -699,6 +701,64 @@ fun GlassBottomNavBar(
                 val selected = currentRoute == item.route
                 val interactionSource = remember { MutableInteractionSource() }
                 val pressed by interactionSource.collectIsPressedAsState()
+
+                if (item.isProminentCenter) {
+                    val accentBrush = remember(glass, selected) {
+                        if (selected) {
+                            Brush.linearGradient(listOf(glass.accentSecondary, glass.accent))
+                        } else {
+                            Brush.linearGradient(listOf(glass.accent, glass.accentSecondary))
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(0.92f)
+                            .iosPressScale(pressed, 0.92f)
+                            .defaultMinSize(minHeight = 52.dp)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(item)
+                                },
+                            )
+                            .testTag(item.testTag),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .shadow(
+                                        elevation = if (selected) 10.dp else 6.dp,
+                                        shape = CircleShape,
+                                        ambientColor = glass.accent.copy(alpha = 0.45f),
+                                        spotColor = glass.accent.copy(alpha = 0.45f),
+                                    )
+                                    .clip(CircleShape)
+                                    .background(accentBrush)
+                                    .border(
+                                        width = if (selected) 1.4.dp else 0.9.dp,
+                                        brush = Brush.verticalGradient(
+                                            listOf(Color.White.copy(alpha = 0.58f), Color.White.copy(alpha = 0.14f))
+                                        ),
+                                        shape = CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = item.label,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        }
+                    }
+                    return@forEach
+                }
+
                 val tint by animateColorAsState(
                     targetValue = if (selected) glass.accent else glass.textSecondary,
                     animationSpec = if (reduceMotion) tween(1) else spring(stiffness = Spring.StiffnessMedium),
@@ -736,7 +796,7 @@ fun GlassBottomNavBar(
                             },
                         )
                         .testTag(item.testTag)
-                        .padding(vertical = 6.dp),
+                        .padding(horizontal = 2.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -745,23 +805,26 @@ fun GlassBottomNavBar(
                                 imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = item.label,
                                 tint = tint,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(21.dp),
                             )
                             if (item.badgeCount > 0) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .offset(x = 6.dp, y = (-4).dp)
-                                        .size(16.dp)
+                                        .offset(x = 7.dp, y = (-4).dp)
+                                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                                         .clip(CircleShape)
-                                        .background(glass.accent)
-                                        .border(1.dp, glass.canvas, CircleShape),
+                                        .background(glass.destructive)
+                                        .border(1.dp, glass.canvas, CircleShape)
+                                        .padding(horizontal = 3.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = if (item.badgeCount > 9) "9+" else item.badgeCount.toString(),
+                                        text = if (item.badgeCount > 99) "99+" else item.badgeCount.toString(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
                                     )
                                 }
                             }

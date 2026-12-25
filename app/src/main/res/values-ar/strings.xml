@@ -350,4 +350,47 @@
     <string name="notifications_group_earlier">سابقة</string>
     <string name="channel_public_badge">عامة</string>
     <string name="channel_private_badge">خاصة</string>
+
+    <!-- تنقل تليجرام + النشر -->
+    <string name="nav_contacts">جهات الاتصال</string>
+    <string name="nav_calls">المكالمات</string>
+    <string name="nav_post">النشر</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="nav_feed">الخلاصة</string>
+
+    <!-- شاشات جهات الاتصال والمكالمات -->
+    <string name="contacts_title">جهات الاتصال</string>
+    <string name="contacts_search_hint">ابحث عن أشخاص…</string>
+    <string name="contacts_empty_title">لا توجد جهات اتصال</string>
+    <string name="contacts_empty_body">جرّب اسماً أو معرّفاً آخر للعثور على أشخاص في SumerGram.</string>
+    <string name="contacts_online_section">متصلون الآن</string>
+    <string name="contacts_all_section">الأشخاص</string>
+    <string name="contacts_open_explore">استكشف</string>
+    <string name="calls_title">المكالمات</string>
+    <string name="calls_filter_all">الكل</string>
+    <string name="calls_filter_missed">الفائتة</string>
+    <string name="calls_quick_section">اتصال سريع</string>
+    <string name="calls_history_section">سجل المكالمات</string>
+    <string name="calls_empty_body">ابدأ مكالمة صوتية أو فيديو من جهات الاتصال أو أي محادثة.</string>
+    <string name="calls_status_missed">فائتة</string>
+    <string name="calls_status_ended">منتهية</string>
+    <string name="calls_status_declined">مرفوضة</string>
+    <string name="calls_status_incoming">واردة</string>
+    <string name="calls_status_outgoing">صادرة</string>
+
+    <!-- النص المخفي التفاعلي (Spoiler) -->
+    <string name="spoiler_hidden_preview">نص مخفي (Spoiler)</string>
+    <string name="spoiler_tap_to_hide">اضغط للإخفاء</string>
+    <string name="spoiler_toggle_composer">نص مخفي</string>
+    <string name="spoiler_composer_active">سيُرسل النص مموّهاً — يُكشف عند الضغط</string>
+    <string name="spoiler_wrap_hint">يمكنك أيضاً إخفاء جزء من النص باستخدام ||السر||</string>
+    <string name="spoiler_preview_label">معاينة النص المخفي</string>
+    <string name="spoiler_wrap_selection">إخفاء النص ||…||</string>
+
+    <!-- بطاقة الملف في الإعدادات -->
+    <string name="settings_open_profile">عرض الملف والمنشورات</string>
+    <string name="chats_open_feed">الخلاصة</string>
+    <string name="chats_tap_to_chat">اضغط للمحادثة</string>
+    <string name="settings_general_section">عام</string>
+    <string name="profile_online">متصل</string>
 </resources>

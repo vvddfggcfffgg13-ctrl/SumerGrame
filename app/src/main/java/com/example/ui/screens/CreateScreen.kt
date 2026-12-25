@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -61,6 +62,8 @@ import com.example.ui.components.GlassTextField
 import com.example.ui.components.IOSSettingsGroup
 import com.example.ui.components.IOSSettingsRow
 import com.example.ui.components.IOSSwitch
+import com.example.ui.components.SpoilerCodec
+import com.example.ui.components.SpoilerText
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.components.glassSpecularRim
@@ -367,6 +370,58 @@ fun CreateScreen(
                     maxLines = 5,
                     testTag = "create_caption_input",
                 )
+
+                if (tab == 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.spoiler_wrap_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = glass.textTertiary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                caption = if (caption.isBlank()) "|| ||" else SpoilerCodec.wrapAsSpoiler(caption)
+                            },
+                            modifier = Modifier.testTag("create_spoiler_wrap_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                tint = glass.accent,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.spoiler_wrap_selection),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = glass.accent,
+                            )
+                        }
+                    }
+
+                    if (caption.isNotBlank() && (postIsSpoiler || SpoilerCodec.hasSpoiler(caption))) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.spoiler_preview_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = glass.textSecondary,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        SpoilerText(
+                            text = caption,
+                            forceSpoiler = postIsSpoiler,
+                            highlightSocialTokens = true,
+                            style = MaterialTheme.typography.bodyMedium,
+                            testTagPrefix = "create_spoiler_preview",
+                        )
+                    }
+                }
 
                 if (uploadProgress != null) {
                     Spacer(Modifier.height(12.dp))

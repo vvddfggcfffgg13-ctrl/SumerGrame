@@ -29,17 +29,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.rounded.AddBox
+import androidx.compose.material.icons.outlined.Contacts
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Construction
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Contacts
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -85,8 +84,10 @@ import com.example.ui.components.SumerGramSplashOverlay
 import com.example.ui.components.SumerTelegramShell
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CallsScreen
 import com.example.ui.screens.ChannelRoomScreen
 import com.example.ui.screens.ChatsInboxScreen
+import com.example.ui.screens.ContactsScreen
 import com.example.ui.screens.CreateScreen
 import com.example.ui.screens.DirectChatScreen
 import com.example.ui.screens.ExploreScreen
@@ -111,11 +112,11 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 private object Routes {
-    const val HOME = "home"
-    const val EXPLORE = "explore"
+    const val CONTACTS = "contacts"
+    const val CALLS = "calls"
     const val CREATE = "create"
     const val CHATS = "chats"
-    const val PROFILE = "profile"
+    const val SETTINGS = "settings"
 }
 
 class MainActivity : ComponentActivity() {
@@ -299,14 +300,18 @@ private fun SumerGramRoot(
         }
     }
 
-    var currentRoute by remember { mutableStateOf(Routes.HOME) }
+    var currentRoute by remember { mutableStateOf(Routes.CHATS) }
     var createInitialTab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
+    var showProfileOverlay by remember { mutableStateOf(false) }
+    var showFeedOverlay by remember { mutableStateOf(false) }
+    var showExploreOverlay by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
     var showVerificationSheet by remember { mutableStateOf(false) }
     var showAdminDashboard by remember { mutableStateOf(false) }
     var activeStory by remember { mutableStateOf<Story?>(null) }
     var pendingCommentPost by remember { mutableStateOf<Post?>(null) }
+    var callsRefreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(bannerMessage) {
         bannerMessage?.let { msg ->
@@ -320,11 +325,15 @@ private fun SumerGramRoot(
             socialVm.refreshFeed()
             socialVm.searchExplore()
             messagingVm.refreshInbox()
+            mainVm.refreshCallLogs()
         } else {
             socialVm.reset()
             messagingVm.reset()
-            currentRoute = Routes.HOME
+            currentRoute = Routes.CHATS
             showSettings = false
+            showProfileOverlay = false
+            showFeedOverlay = false
+            showExploreOverlay = false
             showNotifications = false
             showVerificationSheet = false
             showAdminDashboard = false
@@ -389,10 +398,34 @@ private fun SumerGramRoot(
         return
     }
 
+    val resetCaches = {
+        socialVm.reset()
+        messagingVm.reset()
+    }
+
     val navItems = listOf(
-        NavTabItem(Routes.HOME, stringResource(R.string.nav_home), Icons.Rounded.Home, Icons.Outlined.Home, testTag = "nav_home"),
-        NavTabItem(Routes.EXPLORE, stringResource(R.string.nav_explore), Icons.Rounded.Explore, Icons.Outlined.Explore, testTag = "nav_explore"),
-        NavTabItem(Routes.CREATE, stringResource(R.string.nav_create), Icons.Rounded.AddBox, Icons.Outlined.AddBox, testTag = "nav_create"),
+        NavTabItem(
+            Routes.CONTACTS,
+            stringResource(R.string.nav_contacts),
+            Icons.Rounded.Contacts,
+            Icons.Outlined.Contacts,
+            testTag = "nav_contacts",
+        ),
+        NavTabItem(
+            Routes.CALLS,
+            stringResource(R.string.nav_calls),
+            Icons.Rounded.Call,
+            Icons.Outlined.Call,
+            testTag = "nav_calls",
+        ),
+        NavTabItem(
+            Routes.CREATE,
+            stringResource(R.string.nav_post),
+            Icons.Rounded.Add,
+            Icons.Rounded.Add,
+            testTag = "nav_create",
+            isProminentCenter = true,
+        ),
         NavTabItem(
             Routes.CHATS,
             stringResource(R.string.nav_chats),
@@ -401,7 +434,13 @@ private fun SumerGramRoot(
             badgeCount = conversations.sumOf { it.unreadCount },
             testTag = "nav_chats",
         ),
-        NavTabItem(Routes.PROFILE, stringResource(R.string.nav_profile), Icons.Rounded.Person, Icons.Outlined.PersonOutline, testTag = "nav_profile"),
+        NavTabItem(
+            Routes.SETTINGS,
+            stringResource(R.string.nav_settings),
+            Icons.Rounded.Settings,
+            Icons.Outlined.Settings,
+            testTag = "nav_settings",
+        ),
     )
 
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -423,74 +462,44 @@ private fun SumerGramRoot(
                 ) { route ->
                     saveableStateHolder.SaveableStateProvider(route) {
                         when (route) {
-                            Routes.HOME -> HomeScreen(
-                                feedState = feedState,
-                                myProfile = myProfile,
-                                unreadNotificationsCount = notifications.count { !it.isRead },
-                                comments = comments,
-                                commentsLoading = commentsLoading,
-                                blockedIds = blockedIds,
-                                hiddenWords = prefs.hiddenWords,
-                                announcementBanner = appConfig.announcementBanner,
-                                onRefresh = { socialVm.refreshFeed(silent = true); mainVm.refreshAppConfig() },
-                                onLoadMore = socialVm::loadMorePosts,
-                                onOpenNotifications = { mainVm.refreshNotifications(); showNotifications = true },
-                                onOpenCreateStory = { createInitialTab = 1; currentRoute = Routes.CREATE },
-                                onOpenStory = { activeStory = it },
-                                onOpenUserProfile = mainVm::openUserProfile,
-                                onLikePost = socialVm::toggleLike,
-                                onSavePost = socialVm::toggleSave,
-                                onOpenComments = { socialVm.openComments(it.id) },
-                                onAddComment = { postId, text ->
-                                    socialVm.addComment(postId, text, onError = { err -> mainVm.showBanner(err) })
-                                },
-                                onDeleteComment = socialVm::deleteComment,
-                                onBlockUser = mainVm::toggleBlockUser,
-                                onReportPost = { postId, reason -> mainVm.submitReport("post", postId, reason) },
-                                onEditPost = { post, newText ->
-                                    socialVm.updatePost(post.id, newText) { ok, err ->
-                                        mainVm.showBanner(if (ok) "Post updated" else err)
-                                    }
-                                },
-                                onDeletePost = { post ->
-                                    socialVm.deletePost(post.id) { ok, err ->
-                                        mainVm.showBanner(if (ok) "Post deleted" else err)
-                                    }
-                                },
-                                onTogglePinPost = { post ->
-                                    socialVm.togglePinPost(post) { ok, err ->
-                                        mainVm.showBanner(if (ok) "Updated pin state" else err)
-                                    }
-                                },
-                                onNavigateExplore = { currentRoute = Routes.EXPLORE },
-                                externalCommentPost = pendingCommentPost,
-                                onExternalCommentHandled = { pendingCommentPost = null },
-                                contentBottomPadding = if (isExpanded) 24.dp else 108.dp,
-                            )
-                            Routes.EXPLORE -> ExploreScreen(
+                            Routes.CONTACTS -> ContactsScreen(
                                 query = exploreQuery,
-                                posts = explorePosts,
                                 people = explorePeople,
-                                channels = exploreChannels,
                                 loading = exploreLoading,
                                 myUserId = myProfile?.id,
                                 blockedIds = blockedIds,
                                 onQueryChange = socialVm::searchExplore,
-                                onToggleFollow = socialVm::toggleFollow,
+                                onRefresh = { socialVm.searchExplore(exploreQuery) },
                                 onOpenUserProfile = mainVm::openUserProfile,
                                 onMessageUser = { user ->
                                     messagingVm.openConversationWithPeer(user) { currentRoute = Routes.CHATS }
                                 },
                                 onCallUser = { user -> startCallChecked(user, CallType.VOICE) },
                                 onVideoCallUser = { user -> startCallChecked(user, CallType.VIDEO) },
-                                onAutoLoad = { socialVm.searchExplore("") },
-                                onJoinChannel = { channel ->
-                                    socialVm.joinChannel(channel) { ok, err ->
-                                        mainVm.showBanner(if (ok) "Joined ${channel.name}" else err)
-                                        if (ok) messagingVm.refreshInbox()
+                                onToggleFollow = socialVm::toggleFollow,
+                                onOpenFeed = { showFeedOverlay = true },
+                                onOpenExplore = { showExploreOverlay = true },
+                                contentBottomPadding = if (isExpanded) 24.dp else 108.dp,
+                            )
+                            Routes.CALLS -> CallsScreen(
+                                callLogs = callLogs,
+                                conversations = conversations,
+                                myUserId = myProfile?.id,
+                                refreshing = callsRefreshing,
+                                onRefresh = {
+                                    uiScope.launch {
+                                        callsRefreshing = true
+                                        try {
+                                            mainVm.refreshCallLogs()
+                                            delay(300)
+                                        } finally {
+                                            callsRefreshing = false
+                                        }
                                     }
                                 },
-                                onOpenChannel = { channel -> messagingVm.openChannel(channel); currentRoute = Routes.CHATS },
+                                onStartVoiceCall = { peer -> startCallChecked(peer, CallType.VOICE) },
+                                onStartVideoCall = { peer -> startCallChecked(peer, CallType.VIDEO) },
+                                onOpenUserProfile = mainVm::openUserProfile,
                                 contentBottomPadding = if (isExpanded) 24.dp else 108.dp,
                             )
                             Routes.CREATE -> CreateScreen(
@@ -522,7 +531,11 @@ private fun SumerGramRoot(
                                 },
                                 onCancelUpload = socialVm::cancelUpload,
                                 onShowMessage = mainVm::showBanner,
-                                onSuccessNavigateHome = { createInitialTab = 0; currentRoute = Routes.HOME },
+                                onSuccessNavigateHome = {
+                                    createInitialTab = 0
+                                    currentRoute = Routes.CHATS
+                                    showFeedOverlay = true
+                                },
                                 contentBottomPadding = if (isExpanded) 24.dp else 108.dp,
                             )
                             Routes.CHATS -> ChatsInboxScreen(
@@ -538,65 +551,59 @@ private fun SumerGramRoot(
                                 onToggleConversationFlag = messagingVm::toggleConversationFlag,
                                 onDeleteConversation = messagingVm::deleteConversation,
                                 onCallFromLog = startCallChecked,
+                                onOpenFeed = { showFeedOverlay = true },
                                 contentBottomPadding = if (isExpanded) 24.dp else 108.dp,
                             )
-                            Routes.PROFILE -> ProfileScreen(
+                            Routes.SETTINGS -> SettingsScreen(
+                                preferences = prefs,
+                                currentUserId = myProfile?.id,
                                 profile = myProfile,
-                                myPosts = myPosts,
-                                savedPosts = savedPosts,
-                                followList = followList,
-                                isRefreshing = isRefreshingProfile,
-                                onRefreshProfile = {
-                                    uiScope.launch {
-                                        isRefreshingProfile = true
-                                        try {
-                                            mainVm.refreshAppConfig()
-                                            myProfile?.id?.let { uid ->
-                                                socialVm.loadProfilePosts(uid)
-                                                socialVm.loadSavedPosts()
-                                            }
-                                            delay(350)
-                                        } finally {
-                                            isRefreshingProfile = false
-                                        }
-                                    }
+                                unreadNotificationsCount = notifications.count { !it.isRead },
+                                showBackButton = false,
+                                contentBottomPadding = if (isExpanded) 24.dp else 112.dp,
+                                savedAccounts = savedAccounts,
+                                blockedProfiles = blockedProfiles,
+                                blockedCount = blockedIds.size,
+                                cacheSizeFormatted = cacheSizeFormatted,
+                                isDeveloper = myProfile?.isDeveloper == true,
+                                onBack = {},
+                                onOpenProfile = {
+                                    mainVm.refreshCacheSize()
+                                    showProfileOverlay = true
                                 },
-                                onOpenSettings = { mainVm.refreshCacheSize(); showSettings = true },
                                 onOpenNotifications = { mainVm.refreshNotifications(); showNotifications = true },
                                 onOpenVerification = { mainVm.refreshMyVerifications(); showVerificationSheet = true },
                                 onOpenAdminDashboard = { showAdminDashboard = true },
-                                onLoadFollowers = { myProfile?.id?.let(socialVm::loadFollowers) },
-                                onLoadFollowing = { myProfile?.id?.let(socialVm::loadFollowing) },
-                                onUpdateProfile = mainVm::updateProfile,
-                                onUpdateProfileNames = { first, last, username, bio, avatar, cover, done ->
-                                    mainVm.updateProfile(first, last, username, bio, avatar, cover, done)
-                                },
-                                onLikePost = socialVm::toggleLike,
-                                onSavePost = socialVm::toggleSave,
-                                onCommentPost = { post ->
-                                    pendingCommentPost = post
-                                    socialVm.openComments(post.id)
-                                    currentRoute = Routes.HOME
-                                },
-                                onReportPost = { post -> mainVm.submitReport("post", post.id, "Reported from profile") },
-                                onBlockUser = mainVm::toggleBlockUser,
-                                onEditPost = { post, newText ->
-                                    socialVm.updatePost(post.id, newText) { ok, err ->
-                                        mainVm.showBanner(if (ok) "Post updated" else err)
-                                    }
-                                },
-                                onDeletePost = { post ->
-                                    socialVm.deletePost(post.id) { ok, err ->
-                                        mainVm.showBanner(if (ok) "Post deleted" else err)
-                                    }
-                                },
-                                onTogglePinPost = { post ->
-                                    socialVm.togglePinPost(post) { ok, err ->
-                                        mainVm.showBanner(if (ok) "Updated pin state" else err)
-                                    }
-                                },
+                                onSetTheme = mainVm::setThemeMode,
+                                onSetLanguage = mainVm::setLanguage,
+                                onSetFontScale = mainVm::setFontScaleMultiplier,
+                                onSetReduceMotion = mainVm::setReduceMotion,
+                                onSetReduceTransparency = mainVm::setReduceTransparency,
+                                onSetAppLock = mainVm::setAppLockEnabled,
+                                onSetPrivate = mainVm::setPrivateAccount,
+                                onSetReadReceipts = mainVm::setReadReceipts,
+                                onSetOnlineStatus = mainVm::setShowOnlineStatus,
+                                onSetShowLastSeen = mainVm::setShowLastSeen,
+                                onSetAllowMessagesFrom = mainVm::setAllowMessagesFrom,
+                                onSetDefaultStoryPrivacy = mainVm::setDefaultStoryPrivacy,
+                                onSetAllowCommentsFrom = mainVm::setAllowCommentsFrom,
+                                onSetPrivacyCalls = mainVm::setPrivacyCalls,
+                                onSetHiddenWords = mainVm::setHiddenWords,
+                                onSetNotifyCategory = mainVm::setNotifyCategory,
+                                onSetMediaQuality = mainVm::setMediaQuality,
+                                onClearCache = mainVm::clearCache,
+                                onUnblockUser = mainVm::toggleBlockUser,
+                                onAddAccount = { mainVm.prepareAddAccount(resetCaches) },
+                                onSwitchAccount = { uid -> mainVm.switchAccount(uid, resetCaches) },
+                                onRemoveAccount = { uid -> mainVm.removeAccount(uid, resetCaches) },
+                                onChangeEmail = mainVm::changeEmail,
+                                onChangePassword = mainVm::changePassword,
+                                onSignOutOtherDevices = mainVm::signOutOtherDevices,
                                 onShowMessage = mainVm::showBanner,
-                                contentBottomPadding = if (isExpanded) 24.dp else 108.dp,
+                                onSignOut = {
+                                    resetCaches()
+                                    mainVm.signOut()
+                                },
                             )
                         }
                     }
@@ -614,8 +621,16 @@ private fun SumerGramRoot(
                         navItems.forEach { item ->
                             NavigationRailItem(
                                 selected = currentRoute == item.route,
-                                onClick = { currentRoute = item.route },
-                                icon = { Icon(if (currentRoute == item.route) item.selectedIcon else item.unselectedIcon, contentDescription = item.label) },
+                                onClick = {
+                                    if (item.route == Routes.CREATE) createInitialTab = 0
+                                    currentRoute = item.route
+                                },
+                                icon = {
+                                    Icon(
+                                        if (currentRoute == item.route) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.label,
+                                    )
+                                },
                                 label = { Text(item.label, style = MaterialTheme.typography.labelSmall) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = glass.accent,
@@ -640,6 +655,165 @@ private fun SumerGramRoot(
                             currentRoute = it.route
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+
+            if (showFeedOverlay) {
+                LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+                    HomeScreen(
+                        feedState = feedState,
+                        myProfile = myProfile,
+                        unreadNotificationsCount = notifications.count { !it.isRead },
+                        comments = comments,
+                        commentsLoading = commentsLoading,
+                        blockedIds = blockedIds,
+                        hiddenWords = prefs.hiddenWords,
+                        announcementBanner = appConfig.announcementBanner,
+                        onRefresh = { socialVm.refreshFeed(silent = true); mainVm.refreshAppConfig() },
+                        onLoadMore = socialVm::loadMorePosts,
+                        onOpenNotifications = { mainVm.refreshNotifications(); showNotifications = true },
+                        onOpenCreateStory = {
+                            showFeedOverlay = false
+                            createInitialTab = 1
+                            currentRoute = Routes.CREATE
+                        },
+                        onOpenStory = { activeStory = it },
+                        onOpenUserProfile = mainVm::openUserProfile,
+                        onLikePost = socialVm::toggleLike,
+                        onSavePost = socialVm::toggleSave,
+                        onOpenComments = { socialVm.openComments(it.id) },
+                        onAddComment = { postId, text ->
+                            socialVm.addComment(postId, text, onError = { err -> mainVm.showBanner(err) })
+                        },
+                        onDeleteComment = socialVm::deleteComment,
+                        onBlockUser = mainVm::toggleBlockUser,
+                        onReportPost = { postId, reason -> mainVm.submitReport("post", postId, reason) },
+                        onEditPost = { post, newText ->
+                            socialVm.updatePost(post.id, newText) { ok, err ->
+                                mainVm.showBanner(if (ok) "Post updated" else err)
+                            }
+                        },
+                        onDeletePost = { post ->
+                            socialVm.deletePost(post.id) { ok, err ->
+                                mainVm.showBanner(if (ok) "Post deleted" else err)
+                            }
+                        },
+                        onTogglePinPost = { post ->
+                            socialVm.togglePinPost(post) { ok, err ->
+                                mainVm.showBanner(if (ok) "Updated pin state" else err)
+                            }
+                        },
+                        onNavigateExplore = {
+                            showFeedOverlay = false
+                            showExploreOverlay = true
+                        },
+                        externalCommentPost = pendingCommentPost,
+                        onExternalCommentHandled = { pendingCommentPost = null },
+                        onBack = { showFeedOverlay = false },
+                        contentBottomPadding = 32.dp,
+                    )
+                }
+            }
+
+            if (showExploreOverlay) {
+                LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+                    ExploreScreen(
+                        query = exploreQuery,
+                        posts = explorePosts,
+                        people = explorePeople,
+                        channels = exploreChannels,
+                        loading = exploreLoading,
+                        myUserId = myProfile?.id,
+                        blockedIds = blockedIds,
+                        onQueryChange = socialVm::searchExplore,
+                        onToggleFollow = socialVm::toggleFollow,
+                        onOpenUserProfile = mainVm::openUserProfile,
+                        onMessageUser = { user ->
+                            showExploreOverlay = false
+                            messagingVm.openConversationWithPeer(user) { currentRoute = Routes.CHATS }
+                        },
+                        onCallUser = { user -> startCallChecked(user, CallType.VOICE) },
+                        onVideoCallUser = { user -> startCallChecked(user, CallType.VIDEO) },
+                        onAutoLoad = { socialVm.searchExplore("") },
+                        onJoinChannel = { channel ->
+                            socialVm.joinChannel(channel) { ok, err ->
+                                mainVm.showBanner(if (ok) "Joined ${channel.name}" else err)
+                                if (ok) messagingVm.refreshInbox()
+                            }
+                        },
+                        onOpenChannel = { channel ->
+                            showExploreOverlay = false
+                            messagingVm.openChannel(channel)
+                            currentRoute = Routes.CHATS
+                        },
+                        onBack = { showExploreOverlay = false },
+                        contentBottomPadding = 32.dp,
+                    )
+                }
+            }
+
+            if (showProfileOverlay) {
+                LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+                    ProfileScreen(
+                        profile = myProfile,
+                        myPosts = myPosts,
+                        savedPosts = savedPosts,
+                        followList = followList,
+                        isRefreshing = isRefreshingProfile,
+                        onRefreshProfile = {
+                            uiScope.launch {
+                                isRefreshingProfile = true
+                                try {
+                                    mainVm.refreshAppConfig()
+                                    myProfile?.id?.let { uid ->
+                                        socialVm.loadProfilePosts(uid)
+                                        socialVm.loadSavedPosts()
+                                    }
+                                    delay(350)
+                                } finally {
+                                    isRefreshingProfile = false
+                                }
+                            }
+                        },
+                        onOpenSettings = { showProfileOverlay = false; currentRoute = Routes.SETTINGS },
+                        onOpenNotifications = { mainVm.refreshNotifications(); showNotifications = true },
+                        onOpenVerification = { mainVm.refreshMyVerifications(); showVerificationSheet = true },
+                        onOpenAdminDashboard = { showAdminDashboard = true },
+                        onLoadFollowers = { myProfile?.id?.let(socialVm::loadFollowers) },
+                        onLoadFollowing = { myProfile?.id?.let(socialVm::loadFollowing) },
+                        onUpdateProfile = mainVm::updateProfile,
+                        onUpdateProfileNames = { first, last, username, bio, avatar, cover, done ->
+                            mainVm.updateProfile(first, last, username, bio, avatar, cover, done)
+                        },
+                        onLikePost = socialVm::toggleLike,
+                        onSavePost = socialVm::toggleSave,
+                        onCommentPost = { post ->
+                            showProfileOverlay = false
+                            pendingCommentPost = post
+                            socialVm.openComments(post.id)
+                            showFeedOverlay = true
+                        },
+                        onReportPost = { post -> mainVm.submitReport("post", post.id, "Reported from profile") },
+                        onBlockUser = mainVm::toggleBlockUser,
+                        onEditPost = { post, newText ->
+                            socialVm.updatePost(post.id, newText) { ok, err ->
+                                mainVm.showBanner(if (ok) "Post updated" else err)
+                            }
+                        },
+                        onDeletePost = { post ->
+                            socialVm.deletePost(post.id) { ok, err ->
+                                mainVm.showBanner(if (ok) "Post deleted" else err)
+                            }
+                        },
+                        onTogglePinPost = { post ->
+                            socialVm.togglePinPost(post) { ok, err ->
+                                mainVm.showBanner(if (ok) "Updated pin state" else err)
+                            }
+                        },
+                        onShowMessage = mainVm::showBanner,
+                        onBack = { showProfileOverlay = false },
+                        contentBottomPadding = 32.dp,
                     )
                 }
             }
@@ -724,7 +898,7 @@ private fun SumerGramRoot(
                         mainVm.closeUserProfile()
                         pendingCommentPost = post
                         socialVm.openComments(post.id)
-                        currentRoute = Routes.HOME
+                        showFeedOverlay = true
                     },
                     onReportPost = { postId, reason -> mainVm.submitReport("post", postId, reason) },
                 )
@@ -747,10 +921,6 @@ private fun SumerGramRoot(
             }
 
             if (showSettings) {
-                val resetCaches = {
-                    socialVm.reset()
-                    messagingVm.reset()
-                }
                 SettingsScreen(
                     preferences = prefs,
                     currentUserId = myProfile?.id,

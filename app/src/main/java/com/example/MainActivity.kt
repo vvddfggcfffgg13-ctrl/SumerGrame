@@ -82,6 +82,7 @@ import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.NavTabItem
 import com.example.ui.components.SumerGramSplashOverlay
+import com.example.ui.components.SumerTelegramShell
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ChannelRoomScreen
@@ -158,13 +159,25 @@ class MainActivity : ComponentActivity() {
                     fontScaleMultiplier = prefs.fontScaleMultiplier,
                 ) {
                     var showSplash by remember { mutableStateOf(true) }
+                    var useTelegramGlassShell by remember { mutableStateOf(true) }
+
                     Box(modifier = Modifier.fillMaxSize()) {
-                        SumerGramRoot(
-                            mainVm = mainVm,
-                            socialVm = socialVm,
-                            messagingVm = messagingVm,
-                            adminVm = adminVm,
-                        )
+                        if (useTelegramGlassShell) {
+                            SumerTelegramShell(
+                                onPublishPost = { caption ->
+                                    mainVm.showBanner("تم تجهيز المنشور: $caption")
+                                    useTelegramGlassShell = false
+                                }
+                            )
+                        } else {
+                            SumerGramRoot(
+                                mainVm = mainVm,
+                                socialVm = socialVm,
+                                messagingVm = messagingVm,
+                                adminVm = adminVm,
+                            )
+                        }
+
                         SumerGramSplashOverlay(
                             visible = showSplash,
                             onFinished = { showSplash = false },

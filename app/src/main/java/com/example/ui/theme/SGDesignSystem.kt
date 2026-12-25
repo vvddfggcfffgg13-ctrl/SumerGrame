@@ -49,11 +49,13 @@ object SGColors {
     val StoryRingGradient = listOf(ElectricBlue, IceCyan, SubtlePurple, ElectricBlue)
 
     fun verifiedColor(key: String?): Color = when (key?.lowercase()?.trim()) {
-        "gold" -> BadgeGold
-        "purple" -> SubtlePurple
+        "gold", "amber" -> BadgeGold
+        "purple", "violet" -> SubtlePurple
         "emerald", "green" -> MintOnline
         "rose", "red" -> RoseDestructive
         "silver", "gray", "grey" -> SoftSilver
+        "cyan" -> IceCyan
+        "blue", null, "" -> VerifiedBlue
         else -> VerifiedBlue
     }
 }

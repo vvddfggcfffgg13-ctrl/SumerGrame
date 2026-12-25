@@ -64,6 +64,7 @@
     <string name="comments_empty">No comments yet. Start the conversation.</string>
     <string name="story_views_label">%1$d views</string>
     <string name="story_expires_soon">Expires in %1$s</string>
+    <string name="story_delete_confirm">Delete this story?</string>
 
     <!-- Explore -->
     <string name="explore_search_hint">Search people, posts, or channels…</string>

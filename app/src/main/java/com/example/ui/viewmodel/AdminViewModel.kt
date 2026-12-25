@@ -136,10 +136,16 @@ class AdminViewModel(private val container: AppContainer) : ViewModel() {
         _migrationPreview.value = container.adminRepo.inspectMigrationFile(fileName, content, sizeBytes)
     }
 
-    fun runMigration(fileName: String, content: String, fileType: MigrationFileType, sizeBytes: Long) {
+    fun runMigration(
+        fileName: String,
+        content: String,
+        fileType: MigrationFileType,
+        sizeBytes: Long,
+        dryRun: Boolean = true,
+    ) {
         viewModelScope.launch {
             _migrationRunning.value = true
-            when (val res = container.adminRepo.submitDatabaseMigration(fileName, content, fileType, sizeBytes)) {
+            when (val res = container.adminRepo.submitDatabaseMigration(fileName, content, fileType, sizeBytes, dryRun)) {
                 is AppResult.Success -> {
                     _migrationReport.value = res.data
                     _message.value = res.data.message

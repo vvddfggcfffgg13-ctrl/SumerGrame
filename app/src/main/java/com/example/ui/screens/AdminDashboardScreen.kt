@@ -130,7 +130,7 @@ fun AdminDashboardScreen(
     onSaveAppConfig: (AppConfig) -> Unit,
     onRunDiagnostics: () -> Unit,
     onInspectMigration: (String, String, Long) -> Unit = { _, _, _ -> },
-    onRunMigration: (String, String, MigrationFileType, Long) -> Unit = { _, _, _, _ -> },
+    onRunMigration: (String, String, MigrationFileType, Long, Boolean) -> Unit = { _, _, _, _, _ -> },
     onClearMigration: () -> Unit = {},
     onBack: () -> Unit,
 ) {
@@ -151,6 +151,7 @@ fun AdminDashboardScreen(
     var migrationContent by remember { mutableStateOf("") }
     var migrationSize by remember { mutableStateOf(0L) }
     var migrationName by remember { mutableStateOf("") }
+    var migrationDryRun by remember { mutableStateOf(true) }
 
     val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -593,13 +594,21 @@ fun AdminDashboardScreen(
                                         Spacer(Modifier.height(8.dp))
                                         SGStatusPill(stringResource(R.string.admin_migration_destructive_warn), color = glass.destructive)
                                     }
-                                    Spacer(Modifier.height(12.dp))
+                                    Spacer(Modifier.height(8.dp))
+                                    ConfigSwitchRow(
+                                        label = stringResource(R.string.admin_migration_dry_run_toggle),
+                                        checked = migrationDryRun,
+                                        onChange = { migrationDryRun = it },
+                                    )
+                                    Spacer(Modifier.height(10.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         GlassPrimaryButton(
-                                            text = stringResource(R.string.admin_migration_run),
+                                            text = if (migrationDryRun) stringResource(R.string.admin_migration_run_dry) else stringResource(R.string.admin_migration_run),
                                             loading = migrationRunning,
-                                            enabled = migrationPreview.fileType != MigrationFileType.UNSUPPORTED && migrationPreview.sizeBytes <= AdminRepository.MAX_MIGRATION_BYTES,
-                                            onClick = { onRunMigration(migrationName, migrationContent, migrationPreview.fileType, migrationSize) },
+                                            enabled = migrationPreview.fileType != MigrationFileType.UNSUPPORTED &&
+                                                migrationPreview.sizeBytes <= AdminRepository.MAX_MIGRATION_BYTES &&
+                                                (migrationDryRun || !migrationPreview.hasDestructiveOps),
+                                            onClick = { onRunMigration(migrationName, migrationContent, migrationPreview.fileType, migrationSize, migrationDryRun) },
                                             modifier = Modifier.weight(1f),
                                             testTag = "admin_run_migration",
                                         )

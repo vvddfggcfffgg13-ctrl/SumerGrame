@@ -197,6 +197,7 @@ class AdminRepository(
         content: String,
         fileType: MigrationFileType,
         sizeBytes: Long = content.toByteArray(Charsets.UTF_8).size.toLong(),
+        dryRun: Boolean = true,
     ): AppResult<MigrationReport> {
         val now = isoNow()
         if (sizeBytes > MAX_MIGRATION_BYTES) {
@@ -205,11 +206,13 @@ class AdminRepository(
         if (fileType == MigrationFileType.UNSUPPORTED) {
             return AppResult.Error("Unsupported file type. Use .sql, .json, or .csv.", 400)
         }
-        val payload = JSONObject()
-            .put("file_name", fileName)
-            .put("file_type", fileType.name.lowercase())
-            .put("size_bytes", sizeBytes)
-            .put("content", content)
+        val payload = MigrationRequestDto(
+            fileName = fileName,
+            fileType = fileType,
+            content = content,
+            sizeBytes = sizeBytes,
+            dryRun = dryRun,
+        ).toJson()
         return when (val res = http.invokeFunction("db-migration-runner", payload)) {
             is AppResult.Success -> {
                 val obj = res.data
@@ -220,20 +223,38 @@ class AdminRepository(
                         if (v.isNotBlank()) affected.add(v)
                     }
                 }
-                val executed = obj.optBoolean("executed", obj.optBoolean("ok", true))
-                val msg = obj.optString("message").ifBlank { "Migration processed by db-migration-runner." }
+                val warnings = mutableListOf<String>()
+                obj.optJSONArray("warnings")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val v = arr.optString(i)
+                        if (v.isNotBlank()) warnings.add(v)
+                    }
+                }
+                val executed = obj.optBoolean("executed", false)
+                val serverDryRun = obj.optBoolean("dry_run", dryRun)
+                val blocked = obj.optBoolean("blocked", false)
+                val auditLogged = obj.optBoolean("audit_logged", false)
+                val msg = obj.optString("message").ifBlank {
+                    if (serverDryRun) "Dry run completed by db-migration-runner."
+                    else "Migration processed by db-migration-runner."
+                }
+                val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
                 val reportJson = JSONObject()
-                    .put("id", obj.optString("id").ifBlank { UUID.randomUUID().toString() })
+                    .put("id", id)
                     .put("file_name", fileName)
                     .put("file_type", fileType.name)
+                    .put("dry_run", serverDryRun)
                     .put("executed", executed)
+                    .put("blocked", blocked)
+                    .put("audit_logged", auditLogged)
                     .put("message", msg)
                     .put("timestamp", now)
                     .put("affected_items", JSONArray(affected))
+                    .put("warnings", JSONArray(warnings))
                     .toString(2)
                 AppResult.Success(
                     MigrationReport(
-                        id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                        id = id,
                         fileName = fileName,
                         fileType = fileType,
                         executed = executed,
@@ -250,10 +271,12 @@ class AdminRepository(
                 } else {
                     res.message
                 }
+                val id = UUID.randomUUID().toString()
                 val reportJson = JSONObject()
-                    .put("id", UUID.randomUUID().toString())
+                    .put("id", id)
                     .put("file_name", fileName)
                     .put("file_type", fileType.name)
+                    .put("dry_run", dryRun)
                     .put("executed", false)
                     .put("status_code", res.code ?: -1)
                     .put("message", honestMsg)
@@ -261,7 +284,7 @@ class AdminRepository(
                     .toString(2)
                 AppResult.Success(
                     MigrationReport(
-                        id = UUID.randomUUID().toString(),
+                        id = id,
                         fileName = fileName,
                         fileType = fileType,
                         executed = false,

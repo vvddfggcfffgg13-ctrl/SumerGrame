@@ -339,7 +339,9 @@
     <string name="admin_migration_title">مركز هجرات قاعدة البيانات</string>
     <string name="admin_migration_subtitle">يتم فحص ملفات SQL وJSON وCSV وتوجيهها حصرياً إلى دالة db-migration-runner السحابية. لا يتم تنفيذ أي SQL على الجهاز.</string>
     <string name="admin_migration_pick_file">اختيار ملف هجرة</string>
-    <string name="admin_migration_run">إرسال إلى الدالة السحابية</string>
+    <string name="admin_migration_run">تطبيق عبر الدالة السحابية</string>
+    <string name="admin_migration_run_dry">فحص تجريبي (Dry Run)</string>
+    <string name="admin_migration_dry_run_toggle">معاينة آمنة فقط (Dry Run)</string>
     <string name="admin_migration_destructive_warn">تحذير: تم رصد أوامر SQL حذف/تعديل خطرة (DROP أو TRUNCATE أو DELETE أو ALTER DROP).</string>
     <string name="admin_migration_report_title">تقرير الهجرة (JSON)</string>
     <string name="admin_migration_copy_report">نسخ التقرير</string>

@@ -339,7 +339,9 @@
     <string name="admin_migration_title">Database Migration Center</string>
     <string name="admin_migration_subtitle">SQL, JSON, and CSV files are validated and routed strictly to the db-migration-runner Edge Function. No SQL runs on the device.</string>
     <string name="admin_migration_pick_file">Select migration file</string>
-    <string name="admin_migration_run">Send to Edge Function</string>
+    <string name="admin_migration_run">Apply via Edge Function</string>
+    <string name="admin_migration_run_dry">Run dry-run check</string>
+    <string name="admin_migration_dry_run_toggle">Dry run only (safe preview)</string>
     <string name="admin_migration_destructive_warn">Warning: Destructive SQL statements detected (DROP, TRUNCATE, DELETE, or ALTER DROP).</string>
     <string name="admin_migration_report_title">Migration Report (JSON)</string>
     <string name="admin_migration_copy_report">Copy JSON</string>

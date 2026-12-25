@@ -39,8 +39,16 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.WifiCalling3
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -86,6 +94,12 @@ import com.example.ui.components.EmptyStateView
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
+import com.example.ui.components.IOSHairlineDivider
+import com.example.ui.components.IOSIconTile
+import com.example.ui.components.IOSSettingsGroup
+import com.example.ui.components.IOSSettingsRow
+import com.example.ui.components.IOSSettingsSectionHeader
+import com.example.ui.components.IOSSwitch
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.SumerSegmentedControl
@@ -512,34 +526,77 @@ fun NotificationsOverlay(
                 body = stringResource(R.string.notifications_empty),
             )
         } else {
-            LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(notifications, key = { it.id }) { n ->
-                    GlassCard(
-                        onClick = { onNotificationClick(n) },
-                        elevated = !n.isRead,
-                        contentPadding = PaddingValues(14.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            LiquidAvatar(n.actor?.avatarUrl, n.actor?.displayName ?: n.title, size = 40.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                NameWithBadge(
-                                    name = n.title,
-                                    isVerified = n.actor?.isVerified == true,
-                                    verifiedStyle = n.actor?.verifiedStyle,
-                                    verifiedColorKey = n.actor?.verifiedColorKey,
-                                    isDeveloper = n.actor?.isDeveloper == true,
-                                    badgeSize = 13.dp,
-                                )
-                                Text(n.body, style = MaterialTheme.typography.bodySmall, color = glass.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val unreadList = remember(notifications) { notifications.filterNot { it.isRead } }
+            val readList = remember(notifications) { notifications.filter { it.isRead } }
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (unreadList.isNotEmpty()) {
+                    item(key = "notif_group_new") {
+                        Column {
+                            IOSSettingsSectionHeader(stringResource(R.string.notifications_group_new))
+                            IOSSettingsGroup(elevated = true) {
+                                unreadList.forEachIndexed { idx, n ->
+                                    NotificationRow(n = n, onClick = { onNotificationClick(n) })
+                                    if (idx < unreadList.lastIndex) IOSHairlineDivider(indented = true)
+                                }
                             }
-                            if (!n.isRead) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(glass.accent))
+                        }
+                    }
+                }
+                if (readList.isNotEmpty()) {
+                    item(key = "notif_group_earlier") {
+                        Column {
+                            IOSSettingsSectionHeader(stringResource(R.string.notifications_group_earlier))
+                            IOSSettingsGroup {
+                                readList.forEachIndexed { idx, n ->
+                                    NotificationRow(n = n, onClick = { onNotificationClick(n) })
+                                    if (idx < readList.lastIndex) IOSHairlineDivider(indented = true)
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NotificationRow(n: AppNotification, onClick: () -> Unit) {
+    val glass = SumerTheme.glass
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 60.dp)
+            .background(if (!n.isRead) glass.accent.copy(alpha = 0.06f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LiquidAvatar(n.actor?.avatarUrl, n.actor?.displayName ?: n.title, size = 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            NameWithBadge(
+                name = n.title,
+                isVerified = n.actor?.isVerified == true,
+                verifiedStyle = n.actor?.verifiedStyle,
+                verifiedColorKey = n.actor?.verifiedColorKey,
+                isDeveloper = n.actor?.isDeveloper == true,
+                badgeSize = 13.dp,
+            )
+            Text(
+                text = n.body,
+                style = MaterialTheme.typography.bodySmall,
+                color = glass.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!n.isRead) {
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(glass.accent))
         }
     }
 }
@@ -608,15 +665,15 @@ fun SettingsScreen(
             // Developer Admin Shortcut (strictly hidden from non-developers)
             if (isDeveloper) {
                 item {
-                    GlassCard(elevated = true, onClick = onOpenAdminDashboard) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = glass.accent, modifier = Modifier.size(26.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.admin_dashboard_title), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
-                                Text(stringResource(R.string.admin_role_badge), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
-                            }
-                        }
+                    IOSSettingsGroup(elevated = true) {
+                        IOSSettingsRow(
+                            title = stringResource(R.string.admin_dashboard_title),
+                            subtitle = stringResource(R.string.admin_role_badge),
+                            icon = Icons.Rounded.AdminPanelSettings,
+                            iconBackground = SGColors.SubtlePurple,
+                            showChevron = true,
+                            onClick = onOpenAdminDashboard,
+                        )
                     }
                 }
             }
@@ -659,161 +716,263 @@ fun SettingsScreen(
                 }
             }
 
-            // Appearance & Accessibility
+            // Appearance & Accessibility (iOS Inset Grouped)
             item {
-                GlassCard {
-                    Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
-                    Spacer(Modifier.height(10.dp))
-                    val themeModes = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
-                    SumerSegmentedControl(
-                        options = listOf(
-                            stringResource(R.string.settings_theme_dark),
-                            stringResource(R.string.settings_theme_light),
-                            stringResource(R.string.settings_theme_system),
-                        ),
-                        selectedIndex = themeModes.indexOf(preferences.themeMode).coerceAtLeast(0),
-                        onSelect = { onSetTheme(themeModes[it]) },
-                        testTagPrefix = "settings_theme",
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.labelLarge, color = glass.textSecondary)
-                    Spacer(Modifier.height(6.dp))
-                    val langCodes = listOf("en", "ar")
-                    SumerSegmentedControl(
-                        options = listOf(stringResource(R.string.settings_lang_en), stringResource(R.string.settings_lang_ar)),
-                        selectedIndex = langCodes.indexOf(preferences.languageCode).coerceAtLeast(0),
-                        onSelect = { onSetLanguage(langCodes[it]) },
-                        testTagPrefix = "settings_lang",
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "${stringResource(R.string.settings_font_scale)}: ${"%.2f".format(preferences.fontScaleMultiplier)}x",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = glass.textSecondary,
-                    )
-                    Slider(
-                        value = preferences.fontScaleMultiplier,
-                        onValueChange = onSetFontScale,
-                        valueRange = 0.85f..1.3f,
-                        colors = SliderDefaults.colors(thumbColor = glass.accent, activeTrackColor = glass.accent),
-                    )
-                    ToggleRow(stringResource(R.string.settings_reduce_motion), preferences.reduceMotion, onSetReduceMotion)
-                    ToggleRow(stringResource(R.string.settings_reduce_transparency), preferences.reduceTransparency, onSetReduceTransparency)
-                }
-            }
-
-            // Security
-            item {
-                GlassCard {
-                    Text(stringResource(R.string.settings_security), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
-                    ToggleRow(stringResource(R.string.settings_app_lock), preferences.appLockEnabled, onSetAppLock)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { showChangeEmailDialog = true }) { Text(stringResource(R.string.settings_change_email), color = glass.accent) }
-                        TextButton(onClick = { showChangePasswordDialog = true }) { Text(stringResource(R.string.settings_change_password), color = glass.accent) }
-                    }
-                    TextButton(onClick = {
-                        onSignOutOtherDevices { ok, err ->
-                            onShowMessage(if (ok) "Signed out of other devices." else err ?: "Failed.")
-                        }
-                    }) {
-                        Text(stringResource(R.string.settings_sign_out_others), color = glass.warning)
-                    }
-                }
-            }
-
-            // Privacy & Safety
-            item {
-                GlassCard {
-                    Text(stringResource(R.string.settings_privacy), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
-                    Spacer(Modifier.height(6.dp))
-                    ToggleRow(stringResource(R.string.settings_private_account), preferences.privateAccount, onSetPrivate)
-                    ToggleRow(stringResource(R.string.settings_read_receipts), preferences.readReceiptsEnabled, onSetReadReceipts)
-                    ToggleRow(stringResource(R.string.settings_online_status), preferences.showOnlineStatus, onSetOnlineStatus)
-                    ToggleRow(stringResource(R.string.settings_show_last_seen), preferences.showLastSeen, onSetShowLastSeen)
-
-                    Spacer(Modifier.height(8.dp))
-                    ScopeChipRow(stringResource(R.string.settings_who_messages), preferences.allowMessagesFrom, onSetAllowMessagesFrom)
-                    Spacer(Modifier.height(6.dp))
-                    ScopeChipRow(stringResource(R.string.settings_who_calls), preferences.privacyCalls, onSetPrivacyCalls)
-                    Spacer(Modifier.height(6.dp))
-                    ScopeChipRow(stringResource(R.string.settings_who_comments), preferences.allowCommentsFrom, onSetAllowCommentsFrom)
-                    Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.story_privacy_title), style = MaterialTheme.typography.labelLarge, color = glass.textSecondary)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(StoryPrivacy.entries) { p ->
-                            FilterChip(
-                                selected = preferences.defaultStoryPrivacy == p,
-                                onClick = { onSetDefaultStoryPrivacy(p) },
-                                label = { Text(p.wireValue.replaceFirstChar { it.uppercase() }) },
-                                shape = CircleShape,
+                Column {
+                    IOSSettingsSectionHeader(stringResource(R.string.settings_appearance))
+                    IOSSettingsGroup {
+                        Column(Modifier.padding(14.dp)) {
+                            val themeModes = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
+                            SumerSegmentedControl(
+                                options = listOf(
+                                    stringResource(R.string.settings_theme_dark),
+                                    stringResource(R.string.settings_theme_light),
+                                    stringResource(R.string.settings_theme_system),
+                                ),
+                                selectedIndex = themeModes.indexOf(preferences.themeMode).coerceAtLeast(0),
+                                onSelect = { onSetTheme(themeModes[it]) },
+                                testTagPrefix = "settings_theme",
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.labelLarge, color = glass.textSecondary)
+                            Spacer(Modifier.height(6.dp))
+                            val langCodes = listOf("en", "ar")
+                            SumerSegmentedControl(
+                                options = listOf(stringResource(R.string.settings_lang_en), stringResource(R.string.settings_lang_ar)),
+                                selectedIndex = langCodes.indexOf(preferences.languageCode).coerceAtLeast(0),
+                                onSelect = { onSetLanguage(langCodes[it]) },
+                                testTagPrefix = "settings_lang",
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "${stringResource(R.string.settings_font_scale)}: ${"%.2f".format(preferences.fontScaleMultiplier)}x",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = glass.textSecondary,
+                            )
+                            Slider(
+                                value = preferences.fontScaleMultiplier,
+                                onValueChange = onSetFontScale,
+                                valueRange = 0.85f..1.3f,
+                                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = glass.accent),
                             )
                         }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    GlassTextField(
-                        value = hiddenWordsDraft,
-                        onValueChange = { hiddenWordsDraft = it },
-                        label = stringResource(R.string.settings_hidden_words_hint),
-                    )
-                    TextButton(onClick = {
-                        onSetHiddenWords(hiddenWordsDraft)
-                        onShowMessage("Hidden words saved.")
-                    }) { Text(stringResource(R.string.profile_save_changes), color = glass.accent) }
-
-                    TextButton(onClick = { showBlockedSheet = true }) {
-                        Text("${stringResource(R.string.settings_blocked_users)} ($blockedCount)", color = glass.textPrimary)
+                        IOSHairlineDivider(indented = false)
+                        ToggleRow(
+                            label = stringResource(R.string.settings_reduce_motion),
+                            checked = preferences.reduceMotion,
+                            onChange = onSetReduceMotion,
+                            icon = Icons.Rounded.Palette,
+                            iconBackground = SGColors.ElectricBlue,
+                        )
+                        IOSHairlineDivider(indented = true)
+                        ToggleRow(
+                            label = stringResource(R.string.settings_reduce_transparency),
+                            checked = preferences.reduceTransparency,
+                            onChange = onSetReduceTransparency,
+                            icon = Icons.Rounded.Visibility,
+                            iconBackground = SGColors.IceCyan,
+                        )
                     }
                 }
             }
 
-            // Notifications
+            // Security (iOS Inset Grouped)
             item {
-                GlassCard {
-                    Text(stringResource(R.string.notifications_title), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
-                    ToggleRow(stringResource(R.string.notif_cat_messages), preferences.notifyMessages) { onSetNotifyCategory("messages", it) }
-                    ToggleRow(stringResource(R.string.notif_cat_calls), preferences.notifyCalls) { onSetNotifyCategory("calls", it) }
-                    ToggleRow(stringResource(R.string.notif_cat_social), preferences.notifySocial) { onSetNotifyCategory("social", it) }
-                    ToggleRow(stringResource(R.string.notif_cat_system), preferences.notifySystem) { onSetNotifyCategory("system", it) }
+                Column {
+                    IOSSettingsSectionHeader(stringResource(R.string.settings_security))
+                    IOSSettingsGroup {
+                        ToggleRow(
+                            label = stringResource(R.string.settings_app_lock),
+                            checked = preferences.appLockEnabled,
+                            onChange = onSetAppLock,
+                            icon = Icons.Rounded.Lock,
+                            iconBackground = SGColors.MintOnline,
+                        )
+                        IOSHairlineDivider(indented = true)
+                        IOSSettingsRow(
+                            title = stringResource(R.string.settings_change_email),
+                            icon = Icons.Rounded.Translate,
+                            iconBackground = SGColors.ElectricBlue,
+                            showChevron = true,
+                            onClick = { showChangeEmailDialog = true },
+                        )
+                        IOSHairlineDivider(indented = true)
+                        IOSSettingsRow(
+                            title = stringResource(R.string.settings_change_password),
+                            icon = Icons.Rounded.Shield,
+                            iconBackground = SGColors.SubtlePurple,
+                            showChevron = true,
+                            onClick = { showChangePasswordDialog = true },
+                        )
+                        IOSHairlineDivider(indented = true)
+                        IOSSettingsRow(
+                            title = stringResource(R.string.settings_sign_out_others),
+                            titleColor = glass.warning,
+                            showChevron = true,
+                            onClick = {
+                                onSignOutOtherDevices { ok, err ->
+                                    onShowMessage(if (ok) "Signed out of other devices." else err ?: "Failed.")
+                                }
+                            },
+                        )
+                    }
                 }
             }
 
-            // Storage & Media Quality
+            // Privacy & Safety (iOS Inset Grouped)
             item {
-                GlassCard {
-                    Text(stringResource(R.string.settings_storage), style = MaterialTheme.typography.titleMedium, color = glass.textPrimary)
-                    Spacer(Modifier.height(6.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${stringResource(R.string.settings_cache_size)}: $cacheSizeFormatted", style = MaterialTheme.typography.bodyMedium, color = glass.textSecondary)
-                        TextButton(onClick = onClearCache) {
-                            Text(stringResource(R.string.settings_clear_cache), color = glass.accent)
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.settings_media_quality), style = MaterialTheme.typography.labelLarge, color = glass.textSecondary)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(MediaQuality.entries) { q ->
-                            FilterChip(
-                                selected = preferences.mediaQuality == q,
-                                onClick = { onSetMediaQuality(q) },
-                                label = { Text(q.wireValue.replace("_", " ").replaceFirstChar { it.uppercase() }) },
-                                shape = CircleShape,
+                Column {
+                    IOSSettingsSectionHeader(stringResource(R.string.settings_privacy))
+                    IOSSettingsGroup {
+                        ToggleRow(
+                            label = stringResource(R.string.settings_private_account),
+                            checked = preferences.privateAccount,
+                            onChange = onSetPrivate,
+                            icon = Icons.Rounded.Lock,
+                            iconBackground = SGColors.ElectricBlue,
+                        )
+                        IOSHairlineDivider(indented = true)
+                        ToggleRow(
+                            label = stringResource(R.string.settings_read_receipts),
+                            checked = preferences.readReceiptsEnabled,
+                            onChange = onSetReadReceipts,
+                        )
+                        IOSHairlineDivider(indented = false)
+                        ToggleRow(
+                            label = stringResource(R.string.settings_online_status),
+                            checked = preferences.showOnlineStatus,
+                            onChange = onSetOnlineStatus,
+                        )
+                        IOSHairlineDivider(indented = false)
+                        ToggleRow(
+                            label = stringResource(R.string.settings_show_last_seen),
+                            checked = preferences.showLastSeen,
+                            onChange = onSetShowLastSeen,
+                        )
+                        IOSHairlineDivider(indented = false)
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            ScopeChipRow(stringResource(R.string.settings_who_messages), preferences.allowMessagesFrom, onSetAllowMessagesFrom)
+                            Spacer(Modifier.height(6.dp))
+                            ScopeChipRow(stringResource(R.string.settings_who_calls), preferences.privacyCalls, onSetPrivacyCalls)
+                            Spacer(Modifier.height(6.dp))
+                            ScopeChipRow(stringResource(R.string.settings_who_comments), preferences.allowCommentsFrom, onSetAllowCommentsFrom)
+                            Spacer(Modifier.height(6.dp))
+                            Text(stringResource(R.string.story_privacy_title), style = MaterialTheme.typography.labelLarge, color = glass.textSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(StoryPrivacy.entries) { p ->
+                                    FilterChip(
+                                        selected = preferences.defaultStoryPrivacy == p,
+                                        onClick = { onSetDefaultStoryPrivacy(p) },
+                                        label = { Text(p.wireValue.replaceFirstChar { it.uppercase() }) },
+                                        shape = CircleShape,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            GlassTextField(
+                                value = hiddenWordsDraft,
+                                onValueChange = { hiddenWordsDraft = it },
+                                label = stringResource(R.string.settings_hidden_words_hint),
                             )
+                            TextButton(onClick = {
+                                onSetHiddenWords(hiddenWordsDraft)
+                                onShowMessage("Hidden words saved.")
+                            }) { Text(stringResource(R.string.profile_save_changes), color = glass.accent) }
+                        }
+                        IOSHairlineDivider(indented = false)
+                        IOSSettingsRow(
+                            title = stringResource(R.string.settings_blocked_users),
+                            trailingValue = "$blockedCount",
+                            showChevron = true,
+                            onClick = { showBlockedSheet = true },
+                        )
+                    }
+                }
+            }
+
+            // Notifications (iOS Inset Grouped)
+            item {
+                Column {
+                    IOSSettingsSectionHeader(stringResource(R.string.notifications_title))
+                    IOSSettingsGroup {
+                        ToggleRow(
+                            label = stringResource(R.string.notif_cat_messages),
+                            checked = preferences.notifyMessages,
+                            onChange = { onSetNotifyCategory("messages", it) },
+                            icon = Icons.Rounded.Notifications,
+                            iconBackground = SGColors.RoseDestructive,
+                        )
+                        IOSHairlineDivider(indented = true)
+                        ToggleRow(
+                            label = stringResource(R.string.notif_cat_calls),
+                            checked = preferences.notifyCalls,
+                            onChange = { onSetNotifyCategory("calls", it) },
+                            icon = Icons.Rounded.WifiCalling3,
+                            iconBackground = SGColors.MintOnline,
+                        )
+                        IOSHairlineDivider(indented = true)
+                        ToggleRow(
+                            label = stringResource(R.string.notif_cat_social),
+                            checked = preferences.notifySocial,
+                            onChange = { onSetNotifyCategory("social", it) },
+                        )
+                        IOSHairlineDivider(indented = false)
+                        ToggleRow(
+                            label = stringResource(R.string.notif_cat_system),
+                            checked = preferences.notifySystem,
+                            onChange = { onSetNotifyCategory("system", it) },
+                        )
+                    }
+                }
+            }
+
+            // Storage & Media Quality (iOS Inset Grouped)
+            item {
+                Column {
+                    IOSSettingsSectionHeader(stringResource(R.string.settings_storage))
+                    IOSSettingsGroup {
+                        IOSSettingsRow(
+                            title = stringResource(R.string.settings_cache_size),
+                            trailingValue = cacheSizeFormatted,
+                            icon = Icons.Rounded.Storage,
+                            iconBackground = SGColors.AmberWarning,
+                        )
+                        IOSHairlineDivider(indented = true)
+                        IOSSettingsRow(
+                            title = stringResource(R.string.settings_clear_cache),
+                            titleColor = glass.accent,
+                            onClick = onClearCache,
+                        )
+                        IOSHairlineDivider(indented = false)
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(stringResource(R.string.settings_media_quality), style = MaterialTheme.typography.labelLarge, color = glass.textSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(MediaQuality.entries) { q ->
+                                    FilterChip(
+                                        selected = preferences.mediaQuality == q,
+                                        onClick = { onSetMediaQuality(q) },
+                                        label = { Text(q.wireValue.replace("_", " ").replaceFirstChar { it.uppercase() }) },
+                                        shape = CircleShape,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Sign Out
+            // Sign Out (iOS Inset Button)
             item {
-                GlassPrimaryButton(
-                    text = stringResource(R.string.settings_sign_out),
-                    icon = Icons.AutoMirrored.Rounded.Logout,
-                    containerColor = glass.destructive,
-                    onClick = onSignOut,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "settings_sign_out_button",
-                )
+                IOSSettingsGroup {
+                    IOSSettingsRow(
+                        title = stringResource(R.string.settings_sign_out),
+                        titleColor = glass.destructive,
+                        icon = Icons.AutoMirrored.Rounded.Logout,
+                        iconBackground = glass.destructive,
+                        onClick = onSignOut,
+                        modifier = Modifier.testTag("settings_sign_out_button"),
+                    )
+                }
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -905,17 +1064,22 @@ private fun ScopeChipRow(label: String, selected: PrivacyScope, onSelect: (Priva
 }
 
 @Composable
-private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val glass = SumerTheme.glass
-    Row(
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = glass.textPrimary, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = glass.accent),
-        )
-    }
+private fun ToggleRow(
+    label: String,
+    checked: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    iconBackground: Color = SumerTheme.glass.accent,
+    onChange: (Boolean) -> Unit,
+) {
+    IOSSettingsRow(
+        title = label,
+        icon = icon,
+        iconBackground = iconBackground,
+        trailing = {
+            IOSSwitch(
+                checked = checked,
+                onCheckedChange = onChange,
+            )
+        },
+    )
 }

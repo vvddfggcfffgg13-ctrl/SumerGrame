@@ -346,4 +346,8 @@
     <string name="admin_migration_report_title">Migration Report (JSON)</string>
     <string name="admin_migration_copy_report">Copy JSON</string>
     <string name="admin_migration_share_report">Share JSON</string>
+    <string name="notifications_group_new">New</string>
+    <string name="notifications_group_earlier">Earlier</string>
+    <string name="channel_public_badge">Public</string>
+    <string name="channel_private_badge">Private</string>
 </resources>

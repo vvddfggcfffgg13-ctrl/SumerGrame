@@ -65,10 +65,12 @@ import com.example.domain.Channel
 import com.example.domain.MediaType
 import com.example.domain.Post
 import com.example.domain.Profile
+import androidx.compose.material.icons.rounded.Public
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
-import com.example.ui.components.GlassTextField
+import com.example.ui.components.IOSBadgePill
+import com.example.ui.components.IOSSearchBar
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.RichSocialText
@@ -123,11 +125,10 @@ fun ExploreScreen(
         SumerTopHeader(title = stringResource(R.string.nav_explore))
 
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            GlassTextField(
+            IOSSearchBar(
                 value = query,
                 onValueChange = onQueryChange,
-                label = stringResource(R.string.explore_search_hint),
-                leadingIcon = Icons.Outlined.Search,
+                placeholder = stringResource(R.string.explore_search_hint),
                 testTag = "explore_search_input",
             )
             Spacer(Modifier.height(8.dp))
@@ -241,8 +242,8 @@ fun ExploreScreen(
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = 112.dp),
                             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             items(filteredPosts, key = { it.id }) { post ->
@@ -250,9 +251,9 @@ fun ExploreScreen(
                                 Box(
                                     modifier = Modifier
                                         .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(glass.glassFill.copy(alpha = 0.85f))
-                                        .border(0.75.dp, glassSpecularRim(glass, subtle = true), RoundedCornerShape(16.dp))
+                                        .border(0.6.dp, glassSpecularRim(glass, subtle = true), RoundedCornerShape(12.dp))
                                         .clickable { selectedPost = post },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -314,12 +315,13 @@ fun ExploreScreen(
                                         LiquidAvatar(channel.avatarUrl, channel.name, size = 46.dp)
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Text(channel.name, style = MaterialTheme.typography.titleSmall, color = glass.textPrimary)
-                                                if (channel.isPrivate) {
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Icon(Icons.Rounded.Lock, contentDescription = "Private", tint = glass.textSecondary, modifier = Modifier.size(14.dp))
-                                                }
+                                                IOSBadgePill(
+                                                    text = if (channel.isPrivate) stringResource(R.string.channel_private_badge) else stringResource(R.string.channel_public_badge),
+                                                    color = if (channel.isPrivate) glass.warning else glass.online,
+                                                    icon = if (channel.isPrivate) Icons.Rounded.Lock else Icons.Rounded.Public,
+                                                )
                                             }
                                             val subtitle = buildString {
                                                 if (channel.username.isNotBlank()) append("@${channel.username} · ")

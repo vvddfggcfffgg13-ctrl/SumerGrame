@@ -67,7 +67,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -173,13 +175,19 @@ fun SumerGlassSpinner(
     strokeWidth: Dp = 2.4.dp,
     primaryColor: Color = SumerTheme.glass.accent,
 ) {
-    val transition = rememberInfiniteTransition(label = "sumer_spinner")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(880, easing = LinearEasing)),
-        label = "spinner_angle",
-    )
+    val reduceMotion = SumerTheme.reduceMotion
+    val angle = if (reduceMotion) {
+        45f
+    } else {
+        val transition = rememberInfiniteTransition(label = "sumer_spinner")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(880, easing = LinearEasing)),
+            label = "spinner_angle",
+        )
+        animated
+    }
     Canvas(modifier = modifier.size(size)) {
         val strokePx = strokeWidth.toPx()
         val inset = strokePx / 2f
@@ -448,6 +456,8 @@ fun SumerSegmentedControl(
     val glass = SumerTheme.glass
     val trackColor = if (glass.isDark) Color(0xB8222227) else Color(0xC7E5E5EC)
     val thumbColor = if (glass.isDark) Color(0xE63B3B42) else Color.White
+    val haptics = LocalHapticFeedback.current
+    val reduceMotion = SumerTheme.reduceMotion
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -461,7 +471,7 @@ fun SumerSegmentedControl(
             val active = selectedIndex == idx
             val textColor by animateColorAsState(
                 targetValue = if (active) glass.textPrimary else glass.textSecondary,
-                animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                animationSpec = if (reduceMotion) tween(1) else spring(stiffness = Spring.StiffnessMedium),
                 label = "seg_color",
             )
             Box(
@@ -488,7 +498,10 @@ fun SumerSegmentedControl(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(color = glass.accent.copy(alpha = 0.12f)),
-                        onClick = { onSelect(idx) },
+                        onClick = {
+                            if (!active) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(idx)
+                        },
                     )
                     .then(if (testTagPrefix != null) Modifier.testTag("${testTagPrefix}_$idx") else Modifier),
                 contentAlignment = Alignment.Center,
@@ -616,6 +629,8 @@ fun GlassBottomNavBar(
 ) {
     val glass = SumerTheme.glass
     val reduceTransparency = SumerTheme.reduceTransparency
+    val reduceMotion = SumerTheme.reduceMotion
+    val haptics = LocalHapticFeedback.current
     val capsuleFill = remember(glass, reduceTransparency) {
         if (reduceTransparency) {
             val solid = if (glass.isDark) Color(0xFF1B1B20) else Color(0xFFF6F7FB)
@@ -654,14 +669,14 @@ fun GlassBottomNavBar(
                 val pressed by interactionSource.collectIsPressedAsState()
                 val tint by animateColorAsState(
                     targetValue = if (selected) glass.accent else glass.textSecondary,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    animationSpec = if (reduceMotion) tween(1) else spring(stiffness = Spring.StiffnessMedium),
                     label = "tab_tint",
                 )
                 val pillFill by animateColorAsState(
                     targetValue = if (selected) {
                         if (glass.isDark) glass.accent.copy(alpha = 0.18f) else glass.accent.copy(alpha = 0.12f)
                     } else Color.Transparent,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    animationSpec = if (reduceMotion) tween(1) else spring(stiffness = Spring.StiffnessMediumLow),
                     label = "tab_pill",
                 )
                 Box(
@@ -683,7 +698,10 @@ fun GlassBottomNavBar(
                         .clickable(
                             interactionSource = interactionSource,
                             indication = ripple(color = glass.accent.copy(alpha = 0.14f)),
-                            onClick = { onSelect(item) },
+                            onClick = {
+                                if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(item)
+                            },
                         )
                         .testTag(item.testTag)
                         .padding(vertical = 6.dp),
@@ -738,13 +756,19 @@ fun GlassShimmerBox(
     shape: Shape = RoundedCornerShape(12.dp),
 ) {
     val glass = SumerTheme.glass
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val alpha by transition.animateFloat(
-        initialValue = if (glass.isDark) 0.09f else 0.07f,
-        targetValue = if (glass.isDark) 0.22f else 0.16f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
-        label = "shimmer_alpha",
-    )
+    val reduceMotion = SumerTheme.reduceMotion
+    val alpha = if (reduceMotion) {
+        if (glass.isDark) 0.14f else 0.10f
+    } else {
+        val transition = rememberInfiniteTransition(label = "shimmer")
+        val animated by transition.animateFloat(
+            initialValue = if (glass.isDark) 0.09f else 0.07f,
+            targetValue = if (glass.isDark) 0.22f else 0.16f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+            label = "shimmer_alpha",
+        )
+        animated
+    }
     Box(
         modifier = modifier
             .clip(shape)

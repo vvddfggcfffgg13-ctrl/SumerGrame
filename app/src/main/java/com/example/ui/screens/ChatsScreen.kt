@@ -113,14 +113,21 @@ import com.example.domain.MediaType
 import com.example.domain.Profile
 import com.example.media.Media3VideoPlayer
 import com.example.media.VoiceMessagePlayer
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.ui.components.EmojiPickerSheetContent
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateBanner
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassTextField
+import com.example.ui.components.IOSBadgePill
+import com.example.ui.components.IOSComposerPill
+import com.example.ui.components.IOSSearchBar
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.SumerTopHeader
+import com.example.ui.components.iosMessageBubbleShape
 import com.example.ui.studio.MediaStudioScreen
 import com.example.ui.studio.StudioMode
 import com.example.ui.theme.SumerTheme
@@ -198,11 +205,10 @@ fun ChatsInboxScreen(
         )
 
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-            GlassTextField(
+            IOSSearchBar(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = stringResource(R.string.chats_search_hint),
-                leadingIcon = Icons.Outlined.Search,
+                placeholder = stringResource(R.string.chats_search_hint),
                 testTag = "chats_search_input",
             )
             Spacer(Modifier.height(8.dp))
@@ -250,12 +256,13 @@ fun ChatsInboxScreen(
                                     LiquidAvatar(channel.avatarUrl, channel.name, size = 48.dp)
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(channel.name, style = MaterialTheme.typography.titleSmall, color = glass.textPrimary)
-                                            if (channel.isPrivate) {
-                                                Spacer(Modifier.width(6.dp))
-                                                Icon(Icons.Rounded.Lock, contentDescription = "Private", tint = glass.textSecondary, modifier = Modifier.size(14.dp))
-                                            }
+                                            IOSBadgePill(
+                                                text = if (channel.isPrivate) stringResource(R.string.channel_private_badge) else stringResource(R.string.channel_public_badge),
+                                                color = if (channel.isPrivate) glass.warning else glass.online,
+                                                icon = if (channel.isPrivate) Icons.Rounded.Lock else Icons.Rounded.Public,
+                                            )
                                         }
                                         Text(
                                             text = channel.myRole?.name?.lowercase()?.replaceFirstChar { it.uppercase() }
@@ -546,11 +553,10 @@ fun DirectChatScreen(
 
         if (showSearchBar) {
             Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                GlassTextField(
+                IOSSearchBar(
                     value = inChatQuery,
                     onValueChange = { inChatQuery = it },
-                    label = stringResource(R.string.chats_search_hint),
-                    leadingIcon = Icons.Outlined.Search,
+                    placeholder = stringResource(R.string.chats_search_hint),
                 )
             }
         }
@@ -594,17 +600,18 @@ fun DirectChatScreen(
                     horizontalAlignment = if (isMine) Alignment.End else Alignment.Start,
                 ) {
                     Box {
+                        val bubbleShape = iosMessageBubbleShape(isMine = isMine)
                         Column(
                             modifier = Modifier
                                 .widthIn(max = 285.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (isMine) glass.accent else glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.85f else 0.94f))
-                                .border(0.75.dp, if (isMine) Color.White.copy(alpha = 0.16f) else glass.glassBorder, RoundedCornerShape(20.dp))
+                                .clip(bubbleShape)
+                                .background(if (isMine) glass.accent else glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.88f else 0.96f))
+                                .border(0.7.dp, if (isMine) Color.White.copy(alpha = 0.16f) else glass.glassBorder, bubbleShape)
                                 .combinedClickable(
                                     onClick = {},
                                     onLongClick = { menuOpen = true },
                                 )
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 13.dp, vertical = 9.dp),
                         ) {
                             if (msg.forwardedFromId != null) {
                                 Text(
@@ -884,6 +891,7 @@ fun DirectChatScreen(
                         Icon(Icons.Rounded.Stop, contentDescription = "Preview voice note", tint = glass.accent)
                     }
                 } else {
+                    val haptics = LocalHapticFeedback.current
                     IconButton(onClick = { showEmojiPicker = true }, modifier = Modifier.size(48.dp).testTag("chat_emoji_button")) {
                         Icon(Icons.Outlined.SentimentSatisfied, contentDescription = stringResource(R.string.emoji_picker_title), tint = glass.textSecondary)
                     }
@@ -893,14 +901,14 @@ fun DirectChatScreen(
                     IconButton(onClick = { docPicker.launch(arrayOf("application/pdf", "text/plain", "*/*")) }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.AttachFile, contentDescription = "Attach document", tint = glass.textSecondary)
                     }
-                    GlassTextField(
+                    IOSComposerPill(
                         value = draft,
                         onValueChange = {
                             draft = it
                             onTyping(it.isNotBlank())
                         },
-                        label = stringResource(R.string.chat_message_hint),
-                        modifier = Modifier.weight(1f),
+                        placeholder = stringResource(R.string.chat_message_hint),
+                        modifier = Modifier.weight(1f).padding(vertical = 2.dp),
                         testTag = "chat_composer_input",
                     )
                     if (draft.isBlank()) {
@@ -914,14 +922,31 @@ fun DirectChatScreen(
                             Icon(Icons.Rounded.Mic, contentDescription = "Record voice note", tint = glass.accent)
                         }
                     } else {
-                        IconButton(
-                            onClick = {
-                                onSendOrEditText(draft)
-                                draft = ""
-                            },
-                            modifier = Modifier.size(48.dp).testTag("chat_send_button"),
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSendOrEditText(draft)
+                                    draft = ""
+                                }
+                                .testTag("chat_send_button"),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(R.string.action_send), tint = glass.accent)
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(glass.accent),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = stringResource(R.string.action_send),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }

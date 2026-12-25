@@ -67,8 +67,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -173,25 +175,36 @@ fun HomeScreen(
         SumerTopHeader(
             title = stringResource(R.string.app_name),
             actions = {
-                Box {
-                    IconButton(
-                        onClick = onOpenNotifications,
-                        modifier = Modifier.testTag("home_notifications_button"),
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenNotifications)
+                        .testTag("home_notifications_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.72f else 0.8f)),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Notifications,
                             contentDescription = stringResource(R.string.notifications_title),
                             tint = glass.textPrimary,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     if (unreadNotificationsCount > 0) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = 8.dp, end = 8.dp)
-                                .size(10.dp)
+                                .padding(top = 7.dp, end = 7.dp)
+                                .size(9.dp)
                                 .clip(CircleShape)
-                                .background(glass.accent)
+                                .background(glass.destructive)
                                 .border(1.5.dp, glass.canvas, CircleShape)
                         )
                     }
@@ -778,7 +791,14 @@ fun PostFeedCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onLike, modifier = Modifier.size(48.dp).scale(likeScale).testTag("post_like_${post.id}")) {
+            val haptics = LocalHapticFeedback.current
+            IconButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onLike()
+                },
+                modifier = Modifier.size(48.dp).scale(likeScale).testTag("post_like_${post.id}"),
+            ) {
                 Icon(
                     imageVector = if (post.isLiked) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
                     contentDescription = stringResource(R.string.action_like),

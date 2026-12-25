@@ -391,10 +391,15 @@ private fun SumerGramRoot(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isExpanded = maxWidth >= 840.dp
 
+            val reduceMotion = SumerTheme.reduceMotion
             val mainContent: @Composable () -> Unit = {
                 AnimatedContent(
                     targetState = currentRoute,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        com.example.ui.theme.SGMotion.fadeTween<Float>(reduceMotion, 180).let { spec ->
+                            fadeIn(spec) togetherWith fadeOut(spec)
+                        }
+                    },
                     label = "main_tabs",
                 ) { route ->
                     saveableStateHolder.SaveableStateProvider(route) {

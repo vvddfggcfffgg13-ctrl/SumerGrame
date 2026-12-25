@@ -62,6 +62,9 @@ import com.example.domain.StoryPrivacy
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
+import com.example.ui.components.IOSSettingsGroup
+import com.example.ui.components.IOSSettingsRow
+import com.example.ui.components.IOSSwitch
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.components.glassSpecularRim
@@ -394,21 +397,17 @@ fun CreateScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.create_spoiler_toggle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = glass.textPrimary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Switch(
-                                checked = postIsSpoiler,
-                                onCheckedChange = { postIsSpoiler = it },
-                                colors = SwitchDefaults.colors(checkedTrackColor = glass.accent),
+                        Spacer(Modifier.height(10.dp))
+                        IOSSettingsGroup {
+                            IOSSettingsRow(
+                                title = stringResource(R.string.create_spoiler_toggle),
+                                trailing = {
+                                    IOSSwitch(
+                                        checked = postIsSpoiler,
+                                        onCheckedChange = { postIsSpoiler = it },
+                                        activeColor = glass.accent,
+                                    )
+                                },
                             )
                         }
                     }

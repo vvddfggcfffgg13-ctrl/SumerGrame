@@ -346,4 +346,8 @@
     <string name="admin_migration_report_title">تقرير الهجرة (JSON)</string>
     <string name="admin_migration_copy_report">نسخ التقرير</string>
     <string name="admin_migration_share_report">مشاركة التقرير</string>
+    <string name="notifications_group_new">جديدة</string>
+    <string name="notifications_group_earlier">سابقة</string>
+    <string name="channel_public_badge">عامة</string>
+    <string name="channel_private_badge">خاصة</string>
 </resources>

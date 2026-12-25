@@ -61,7 +61,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.domain.Post
+import com.example.domain.PrivacyScope
 import com.example.domain.Profile
+import com.example.ui.components.DeveloperBadge
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
@@ -182,14 +184,17 @@ fun UserProfileOverlay(
                                 .background(glass.canvas)
                                 .padding(4.dp),
                         ) {
-                            LiquidAvatar(profile.avatarUrl, profile.displayName, size = 84.dp, showOnlineDot = profile.isOnline)
+                            LiquidAvatar(profile.avatarUrl, profile.resolvedFullName, size = 84.dp, showOnlineDot = profile.isOnline)
                         }
                     }
 
                     Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
                         NameWithBadge(
-                            name = profile.displayName,
+                            name = profile.resolvedFullName,
                             isVerified = profile.isVerified,
+                            verifiedStyle = profile.verifiedStyle,
+                            verifiedColorKey = profile.verifiedColorKey,
+                            isDeveloper = profile.isDeveloper,
                             style = MaterialTheme.typography.headlineSmall,
                             badgeSize = 20.dp,
                         )
@@ -198,6 +203,10 @@ fun UserProfileOverlay(
                             style = MaterialTheme.typography.bodySmall,
                             color = glass.textSecondary,
                         )
+                        if (profile.isDeveloper) {
+                            Spacer(Modifier.height(4.dp))
+                            DeveloperBadge()
+                        }
                         if (profile.isSuspended) {
                             Spacer(Modifier.height(6.dp))
                             SGStatusPill(text = stringResource(R.string.user_suspended_badge), color = glass.destructive)
@@ -260,6 +269,14 @@ fun UserProfileOverlay(
                                     containerColor = glass.accent.copy(alpha = 0.18f),
                                     contentColor = glass.accent,
                                     modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (profile.privacyCalls != PrivacyScope.EVERYONE) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.call_blocked_privacy),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = glass.textTertiary,
                                 )
                             }
                         } else if (profile.isBlocked) {

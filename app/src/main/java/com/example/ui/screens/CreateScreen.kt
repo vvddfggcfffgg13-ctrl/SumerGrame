@@ -40,6 +40,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,9 +76,9 @@ fun CreateScreen(
     uploadProgress: Int?,
     initialTab: Int = 0,
     defaultStoryPrivacy: StoryPrivacy = StoryPrivacy.PUBLIC,
-    onPublishPostMulti: (String, List<Pair<Uri, Boolean>>, Float, (Boolean, String?) -> Unit) -> Unit,
+    onPublishPostMulti: (String, List<Pair<Uri, Boolean>>, Float, String, Boolean, (Boolean, String?) -> Unit) -> Unit,
     onPublishStory: (Uri, Boolean, String, StoryPrivacy, String?, Int, (Boolean, String?) -> Unit) -> Unit,
-    onCreateChannel: (String, String, Boolean, (Boolean, String?) -> Unit) -> Unit,
+    onCreateChannel: (String, String, String, Boolean, (Boolean, String?) -> Unit) -> Unit,
     onCancelUpload: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     onSuccessNavigateHome: () -> Unit,
@@ -88,10 +89,13 @@ fun CreateScreen(
     var caption by remember { mutableStateOf("") }
     var selectedItems by remember { mutableStateOf<List<StudioMediaItem>>(emptyList()) }
     var primaryAspect by remember { mutableStateOf(0f) }
+    var postVisibility by remember { mutableStateOf("public") }
+    var postIsSpoiler by remember { mutableStateOf(false) }
     var storyPrivacy by remember(defaultStoryPrivacy) { mutableStateOf(defaultStoryPrivacy) }
     var showStudio by remember { mutableStateOf(false) }
 
     var channelName by remember { mutableStateOf("") }
+    var channelUsername by remember { mutableStateOf("") }
     var channelDesc by remember { mutableStateOf("") }
     var channelPrivate by remember { mutableStateOf(false) }
 
@@ -163,6 +167,13 @@ fun CreateScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     GlassTextField(
+                        value = channelUsername,
+                        onValueChange = { channelUsername = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '@' } },
+                        label = stringResource(R.string.create_channel_username),
+                        testTag = "create_channel_username",
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    GlassTextField(
                         value = channelDesc,
                         onValueChange = { channelDesc = it },
                         label = stringResource(R.string.create_channel_desc),
@@ -193,9 +204,10 @@ fun CreateScreen(
                         enabled = channelName.trim().length >= 2,
                         loading = isPublishing,
                         onClick = {
-                            onCreateChannel(channelName, channelDesc, channelPrivate) { ok, err ->
+                            onCreateChannel(channelName, channelUsername, channelDesc, channelPrivate) { ok, err ->
                                 if (ok) {
                                     channelName = ""
+                                    channelUsername = ""
                                     channelDesc = ""
                                     channelPrivate = false
                                     onShowMessage(channelSuccessMsg)
@@ -305,13 +317,15 @@ fun CreateScreen(
                                             .clip(RoundedCornerShape(12.dp))
                                             .border(0.75.dp, glass.glassBorder, RoundedCornerShape(12.dp)),
                                     )
-                                    IconButton(
-                                        onClick = { selectedItems = selectedItems.filterNot { it.id == item.id } },
+                                    Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
+                                            .minimumInteractiveComponentSize()
                                             .size(22.dp)
                                             .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.65f)),
+                                            .background(Color.Black.copy(alpha = 0.65f))
+                                            .clickable { selectedItems = selectedItems.filterNot { it.id == item.id } },
+                                        contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(13.dp))
                                     }
@@ -349,6 +363,53 @@ fun CreateScreen(
                                     shape = CircleShape,
                                 )
                             }
+                        }
+                    }
+
+                    if (tab == 0) {
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = stringResource(R.string.create_visibility_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = glass.textSecondary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        val visOptions = listOf(
+                            "public" to stringResource(R.string.privacy_public),
+                            "followers" to stringResource(R.string.privacy_followers),
+                            "private" to stringResource(R.string.privacy_nobody),
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(visOptions) { _, (value, label) ->
+                                val active = postVisibility == value
+                                FilterChip(
+                                    selected = active,
+                                    onClick = { postVisibility = value },
+                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = glass.accent.copy(alpha = 0.2f),
+                                        selectedLabelColor = glass.accent,
+                                    ),
+                                    shape = CircleShape,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.create_spoiler_toggle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = glass.textPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(
+                                checked = postIsSpoiler,
+                                onCheckedChange = { postIsSpoiler = it },
+                                colors = SwitchDefaults.colors(checkedTrackColor = glass.accent),
+                            )
                         }
                     }
 
@@ -396,10 +457,12 @@ fun CreateScreen(
                         onClick = {
                             if (tab == 0) {
                                 val pairs = selectedItems.map { it.activeUri to it.isVideo }
-                                onPublishPostMulti(caption, pairs, primaryAspect) { ok, err ->
+                                onPublishPostMulti(caption, pairs, primaryAspect, postVisibility, postIsSpoiler) { ok, err ->
                                     if (ok) {
                                         caption = ""
                                         selectedItems = emptyList()
+                                        postIsSpoiler = false
+                                        postVisibility = "public"
                                         onShowMessage(postSuccessMsg)
                                         onSuccessNavigateHome()
                                     } else {

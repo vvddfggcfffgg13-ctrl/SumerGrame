@@ -199,6 +199,8 @@
     <string name="privacy_followers">Followers</string>
     <string name="privacy_selected">Selected</string>
     <string name="privacy_hidden">Hidden list</string>
+    <string name="privacy_nobody">Only me</string>
+    <string name="profile_video_call">Video call</string>
     <string name="story_reply_hint">Reply to story…</string>
     <string name="story_viewers_title">Viewers (%1$d)</string>
     <string name="story_viewers_empty">No views yet.</string>
@@ -320,4 +322,26 @@
     <string name="admin_announcement_hint">Global announcement banner</string>
     <string name="admin_maintenance_msg_hint">Maintenance message</string>
     <string name="admin_min_version_hint">Minimum Android version</string>
+    <string name="developer_badge_label">Developer</string>
+    <string name="spoiler_badge_label">Spoiler</string>
+    <string name="spoiler_tap_to_reveal">Tap to reveal</string>
+    <string name="create_spoiler_toggle">Mark as spoiler</string>
+    <string name="create_visibility_label">Visibility</string>
+    <string name="create_channel_username">Channel username (@)</string>
+    <string name="profile_first_name">First name</string>
+    <string name="profile_last_name">Last name</string>
+    <string name="settings_who_calls">Who can call me</string>
+    <string name="call_blocked_privacy">Call blocked by user privacy settings.</string>
+    <string name="admin_badge_style">Badge style</string>
+    <string name="admin_badge_color">Badge color</string>
+    <string name="admin_apply_badge">Save badge</string>
+    <string name="admin_tab_migrations">Migrations</string>
+    <string name="admin_migration_title">Database Migration Center</string>
+    <string name="admin_migration_subtitle">SQL, JSON, and CSV files are validated and routed strictly to the db-migration-runner Edge Function. No SQL runs on the device.</string>
+    <string name="admin_migration_pick_file">Select migration file</string>
+    <string name="admin_migration_run">Send to Edge Function</string>
+    <string name="admin_migration_destructive_warn">Warning: Destructive SQL statements detected (DROP, TRUNCATE, DELETE, or ALTER DROP).</string>
+    <string name="admin_migration_report_title">Migration Report (JSON)</string>
+    <string name="admin_migration_copy_report">Copy JSON</string>
+    <string name="admin_migration_share_report">Share JSON</string>
 </resources>

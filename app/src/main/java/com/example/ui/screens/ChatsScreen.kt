@@ -294,8 +294,11 @@ fun ChatsInboxScreen(
                                     Column(Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             NameWithBadge(
-                                                name = conv.peer?.displayName ?: "Conversation",
+                                                name = conv.peer?.resolvedFullName ?: "Conversation",
                                                 isVerified = conv.peer?.isVerified == true,
+                                                verifiedStyle = conv.peer?.verifiedStyle,
+                                                verifiedColorKey = conv.peer?.verifiedColorKey,
+                                                isDeveloper = conv.peer?.isDeveloper == true,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 badgeSize = 14.dp,
                                                 modifier = Modifier.weight(1f, fill = false),
@@ -378,7 +381,14 @@ fun ChatsInboxScreen(
                                 LiquidAvatar(log.peer?.avatarUrl, log.peer?.displayName ?: "C", size = 40.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
-                                    NameWithBadge(log.peer?.displayName ?: "User", log.peer?.isVerified == true, badgeSize = 13.dp)
+                                    NameWithBadge(
+                                        name = log.peer?.resolvedFullName ?: "User",
+                                        isVerified = log.peer?.isVerified == true,
+                                        verifiedStyle = log.peer?.verifiedStyle,
+                                        verifiedColorKey = log.peer?.verifiedColorKey,
+                                        isDeveloper = log.peer?.isDeveloper == true,
+                                        badgeSize = 13.dp,
+                                    )
                                     Text(
                                         text = "${log.callType.wireValue.uppercase()} · ${log.status} · ${log.durationSec}s",
                                         style = MaterialTheme.typography.bodySmall,
@@ -955,7 +965,14 @@ fun DirectChatScreen(
                     ) {
                         LiquidAvatar(target.peer?.avatarUrl, target.peer?.displayName ?: "U", size = 38.dp)
                         Spacer(Modifier.width(10.dp))
-                        NameWithBadge(target.peer?.displayName ?: "Conversation", target.peer?.isVerified == true, badgeSize = 13.dp)
+                        NameWithBadge(
+                            name = target.peer?.resolvedFullName ?: "Conversation",
+                            isVerified = target.peer?.isVerified == true,
+                            verifiedStyle = target.peer?.verifiedStyle,
+                            verifiedColorKey = target.peer?.verifiedColorKey,
+                            isDeveloper = target.peer?.isDeveloper == true,
+                            badgeSize = 13.dp,
+                        )
                     }
                 }
             }
@@ -1066,8 +1083,11 @@ fun ChannelRoomScreen(
                         LiquidAvatar(msg.sender?.avatarUrl, msg.sender?.displayName ?: "M", size = 32.dp)
                         Spacer(Modifier.width(8.dp))
                         NameWithBadge(
-                            name = msg.sender?.displayName ?: "Member",
+                            name = msg.sender?.resolvedFullName ?: "Member",
                             isVerified = msg.sender?.isVerified == true,
+                            verifiedStyle = msg.sender?.verifiedStyle,
+                            verifiedColorKey = msg.sender?.verifiedColorKey,
+                            isDeveloper = msg.sender?.isDeveloper == true,
                             color = glass.accentSecondary,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             badgeSize = 13.dp,
@@ -1150,7 +1170,14 @@ fun ChannelRoomScreen(
                         LiquidAvatar(member.profile?.avatarUrl, member.profile?.displayName ?: "M", size = 38.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            NameWithBadge(member.profile?.displayName ?: "Member", member.profile?.isVerified == true, badgeSize = 13.dp)
+                            NameWithBadge(
+                                name = member.profile?.resolvedFullName ?: "Member",
+                                isVerified = member.profile?.isVerified == true,
+                                verifiedStyle = member.profile?.verifiedStyle,
+                                verifiedColorKey = member.profile?.verifiedColorKey,
+                                isDeveloper = member.profile?.isDeveloper == true,
+                                badgeSize = 13.dp,
+                            )
                             Text(member.role.name, style = MaterialTheme.typography.labelSmall, color = glass.accentSecondary)
                         }
                         if (channel.ownerId == myUserId && member.userId != myUserId) {

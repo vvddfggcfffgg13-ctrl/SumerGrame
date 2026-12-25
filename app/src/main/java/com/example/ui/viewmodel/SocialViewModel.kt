@@ -391,13 +391,27 @@ class SocialViewModel(private val container: AppContainer) : ViewModel() {
         caption: String,
         mediaItems: List<Pair<Uri, Boolean>>,
         aspectRatio: Float = 0f,
+        ownerUsername: String = "",
+        visibility: String = "public",
+        isSpoiler: Boolean = false,
+        durationSec: Int = 0,
         onDone: (Boolean, String?) -> Unit,
     ) {
         publishJob?.cancel()
         publishJob = viewModelScope.launch {
             _isPublishing.value = true
             _uploadProgress.value = if (mediaItems.isNotEmpty()) 5 else null
-            when (val res = container.socialRepo.createPostMulti(caption, mediaItems, aspectRatio) { _uploadProgress.value = it }) {
+            when (
+                val res = container.socialRepo.createPostMulti(
+                    caption = caption,
+                    mediaItems = mediaItems,
+                    aspectRatio = aspectRatio,
+                    ownerUsername = ownerUsername,
+                    visibility = visibility,
+                    isSpoiler = isSpoiler,
+                    durationSec = durationSec,
+                ) { _uploadProgress.value = it }
+            ) {
                 is AppResult.Error -> {
                     _isPublishing.value = false
                     _uploadProgress.value = null
@@ -451,10 +465,17 @@ class SocialViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun createChannel(name: String, description: String, isPrivate: Boolean, onDone: (Boolean, String?) -> Unit) {
+    fun createChannel(
+        name: String,
+        description: String,
+        isPrivate: Boolean,
+        username: String = "",
+        visibility: String = if (isPrivate) "private" else "public",
+        onDone: (Boolean, String?) -> Unit,
+    ) {
         viewModelScope.launch {
             _isPublishing.value = true
-            when (val res = container.messagingRepo.createChannel(name, description, isPrivate)) {
+            when (val res = container.messagingRepo.createChannel(name, description, isPrivate, username, visibility)) {
                 is AppResult.Error -> {
                     _isPublishing.value = false
                     onDone(false, res.message)

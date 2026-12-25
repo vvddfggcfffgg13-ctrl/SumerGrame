@@ -7,6 +7,9 @@ import com.example.domain.AdminStats
 import com.example.domain.AppConfig
 import com.example.domain.AppResult
 import com.example.domain.AuditLogEntry
+import com.example.domain.MigrationFileType
+import com.example.domain.MigrationPreview
+import com.example.domain.MigrationReport
 import com.example.domain.Profile
 import com.example.domain.ReportItem
 import com.example.domain.VerificationRequest
@@ -36,6 +39,15 @@ class AdminViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _migrationPreview = MutableStateFlow<MigrationPreview?>(null)
+    val migrationPreview: StateFlow<MigrationPreview?> = _migrationPreview.asStateFlow()
+
+    private val _migrationReport = MutableStateFlow<MigrationReport?>(null)
+    val migrationReport: StateFlow<MigrationReport?> = _migrationReport.asStateFlow()
+
+    private val _migrationRunning = MutableStateFlow(false)
+    val migrationRunning: StateFlow<Boolean> = _migrationRunning.asStateFlow()
 
     fun refreshAll() {
         viewModelScope.launch {
@@ -77,12 +89,41 @@ class AdminViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun toggleDirectVerify(profile: Profile) {
+        setDirectVerify(
+            profile = profile,
+            approve = !profile.isVerified,
+            style = profile.verifiedStyle ?: "seal",
+            colorKey = profile.verifiedColorKey ?: "blue",
+        )
+    }
+
+    fun setDirectVerify(profile: Profile, approve: Boolean, style: String, colorKey: String) {
         viewModelScope.launch {
-            val next = !profile.isVerified
-            when (val res = container.adminRepo.setUserVerificationDirect(profile.id, next, "Developer console")) {
+            when (val res = container.adminRepo.setUserVerificationDirect(profile.id, approve, style, colorKey, "Developer console")) {
                 is AppResult.Success -> {
-                    _users.value = _users.value.map { if (it.id == profile.id) it.copy(isVerified = next) else it }
-                    _message.value = if (next) "Verified badge granted." else "Verification revoked."
+                    val refreshed = res.data
+                    _users.value = _users.value.map { if (it.id == profile.id) refreshed else it }
+                    _message.value = if (refreshed.isVerified) "Verified badge saved ($style / $colorKey)." else "Verification revoked."
+                }
+                is AppResult.Error -> _message.value = res.message
+            }
+        }
+    }
+
+    fun reviewVerification(
+        request: VerificationRequest,
+        decision: String,
+        note: String = "",
+        style: String = "seal",
+        colorKey: String = "blue",
+    ) {
+        viewModelScope.launch {
+            when (val res = container.adminRepo.reviewVerification(request.id, decision, note, style, colorKey, request.userId)) {
+                is AppResult.Success -> {
+                    res.data?.let { refreshed ->
+                        _users.value = _users.value.map { if (it.id == refreshed.id) refreshed else it }
+                    }
+                    _message.value = "Request marked $decision."
                     refreshAll()
                 }
                 is AppResult.Error -> _message.value = res.message
@@ -90,16 +131,28 @@ class AdminViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun reviewVerification(request: VerificationRequest, decision: String, note: String = "") {
+    fun inspectMigration(fileName: String, content: String, sizeBytes: Long) {
+        _migrationReport.value = null
+        _migrationPreview.value = container.adminRepo.inspectMigrationFile(fileName, content, sizeBytes)
+    }
+
+    fun runMigration(fileName: String, content: String, fileType: MigrationFileType, sizeBytes: Long) {
         viewModelScope.launch {
-            when (val res = container.adminRepo.reviewVerification(request.id, decision, note)) {
+            _migrationRunning.value = true
+            when (val res = container.adminRepo.submitDatabaseMigration(fileName, content, fileType, sizeBytes)) {
                 is AppResult.Success -> {
-                    _message.value = "Request marked $decision."
-                    refreshAll()
+                    _migrationReport.value = res.data
+                    _message.value = res.data.message
                 }
                 is AppResult.Error -> _message.value = res.message
             }
+            _migrationRunning.value = false
         }
+    }
+
+    fun clearMigrationState() {
+        _migrationPreview.value = null
+        _migrationReport.value = null
     }
 
     fun resolveReport(report: ReportItem, status: String) {

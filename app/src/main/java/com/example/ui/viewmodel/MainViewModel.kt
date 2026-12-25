@@ -478,6 +478,27 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun updateProfile(
+        firstName: String,
+        lastName: String,
+        username: String,
+        bio: String,
+        avatarUri: Uri?,
+        coverUri: Uri?,
+        onComplete: (Boolean, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            when (val res = container.authProfileRepo.updateProfile(firstName, lastName, username, bio, avatarUri, coverUri)) {
+                is AppResult.Error -> onComplete(false, res.message)
+                is AppResult.Success -> {
+                    _myProfile.value = res.data
+                    _savedAccounts.value = container.authProfileRepo.getSavedAccounts()
+                    onComplete(true, null)
+                }
+            }
+        }
+    }
+
     fun refreshNotifications() {
         viewModelScope.launch {
             when (val res = container.messagingRepo.fetchNotifications()) {
@@ -692,6 +713,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun setPrivacyCalls(scope: PrivacyScope) {
+        viewModelScope.launch {
+            container.preferences.setPrivacyCalls(scope)
+            val res = container.authProfileRepo.updatePrivacyCalls(scope)
+            if (res is AppResult.Success) {
+                _myProfile.value = _myProfile.value?.copy(privacyCalls = scope)
+            }
+        }
+    }
+
     fun setNotifyCategory(category: String, enabled: Boolean) {
         viewModelScope.launch {
             when (category) {
@@ -744,13 +775,24 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun startCall(peer: Profile, callType: CallType) {
         val me = _myProfile.value ?: return
+        if (peer.id == me.id) return
+        if (!peer.canReceiveCallFrom(callerIsFollower = peer.isFollowing)) {
+            _bannerMessage.value = when (peer.privacyCalls) {
+                PrivacyScope.NOBODY -> "This user has disabled incoming calls."
+                PrivacyScope.FOLLOWERS -> "This user only accepts calls from followers."
+                PrivacyScope.EVERYONE -> "Unable to place call."
+            }
+            return
+        }
         val callId = UUID.randomUUID().toString()
         val roomName = "sg_call_${minOf(me.id, peer.id).take(8)}_${maxOf(me.id, peer.id).take(8)}_${System.currentTimeMillis() % 10000}"
+        val peerLabel = peer.resolvedFullName
+        val myLabel = me.resolvedFullName
         _callSession.value = VoiceCallSession(
             callId = callId,
             roomName = roomName,
             peerId = peer.id,
-            peerName = peer.displayName,
+            peerName = peerLabel,
             peerAvatarUrl = peer.avatarUrl,
             isIncoming = false,
             callType = callType,
@@ -762,7 +804,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             container.callDiagnosticsRepo.signalVoiceCall("invite", peer.id, roomName, callId, callType)
             container.realtimeClient.sendCallBroadcast(
                 peer.id,
-                IncomingCallSignal(callId, roomName, me.id, me.displayName, me.avatarUrl, "invite", callType),
+                IncomingCallSignal(callId, roomName, me.id, myLabel, me.avatarUrl, "invite", callType),
             )
             joinLiveKitRoom(roomName, callType == CallType.VIDEO)
         }

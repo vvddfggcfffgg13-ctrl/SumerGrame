@@ -36,13 +36,26 @@ object SGColors {
     val ElectricBlueLight = com.example.ui.theme.ElectricBlueLight
     val IceCyan = com.example.ui.theme.IceCyan
     val DeepSapphire = com.example.ui.theme.DeepSapphire
+    val SubtlePurple = com.example.ui.theme.SubtlePurple
+    val SoftSilver = com.example.ui.theme.SoftSilver
+    val MidnightNavy = com.example.ui.theme.MidnightNavy
+    val BadgeGold = com.example.ui.theme.BadgeGold
     val MintOnline = com.example.ui.theme.MintOnline
     val RoseDestructive = com.example.ui.theme.RoseDestructive
     val AmberWarning = com.example.ui.theme.AmberWarning
     val VioletStory = com.example.ui.theme.VioletStory
     val VerifiedBlue = Color(0xFF0A84FF)
 
-    val StoryRingGradient = listOf(ElectricBlue, IceCyan, VioletStory, ElectricBlue)
+    val StoryRingGradient = listOf(ElectricBlue, IceCyan, SubtlePurple, ElectricBlue)
+
+    fun verifiedColor(key: String?): Color = when (key?.lowercase()?.trim()) {
+        "gold" -> BadgeGold
+        "purple" -> SubtlePurple
+        "emerald", "green" -> MintOnline
+        "rose", "red" -> RoseDestructive
+        "silver", "gray", "grey" -> SoftSilver
+        else -> VerifiedBlue
+    }
 }
 
 object SGShapes {

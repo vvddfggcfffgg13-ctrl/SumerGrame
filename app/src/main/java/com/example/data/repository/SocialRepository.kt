@@ -48,6 +48,7 @@ class SocialRepository(
                 val authorIds = mutableSetOf<String>()
                 for (i in 0 until res.data.length()) {
                     val p = parsePost(res.data.getJSONObject(i))
+                    if (p.isArchived) continue
                     rawPosts.add(p)
                     if (p.authorId.isNotBlank()) authorIds.add(p.authorId)
                 }
@@ -115,11 +116,19 @@ class SocialRepository(
         caption: String,
         mediaUri: Uri?,
         isVideo: Boolean,
+        ownerUsername: String = "",
+        visibility: String = "public",
+        isSpoiler: Boolean = false,
+        durationSec: Int = 0,
         onProgress: (Int) -> Unit = {},
     ): AppResult<Post> = createPostMulti(
         caption = caption,
         mediaItems = if (mediaUri != null) listOf(mediaUri to isVideo) else emptyList(),
         aspectRatio = 0f,
+        ownerUsername = ownerUsername,
+        visibility = visibility,
+        isSpoiler = isSpoiler,
+        durationSec = durationSec,
         onProgress = onProgress,
     )
 
@@ -127,6 +136,10 @@ class SocialRepository(
         caption: String,
         mediaItems: List<Pair<Uri, Boolean>>,
         aspectRatio: Float = 0f,
+        ownerUsername: String = "",
+        visibility: String = "public",
+        isSpoiler: Boolean = false,
+        durationSec: Int = 0,
         onProgress: (Int) -> Unit = {},
     ): AppResult<Post> {
         val uid = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
@@ -151,23 +164,33 @@ class SocialRepository(
         }
         onProgress(95)
 
+        val trimmed = caption.trim()
+        val resolvedVisibility = visibility.lowercase().trim().takeIf { it in setOf("public", "followers", "private") } ?: "public"
         val mediaType = when {
             uploadedUrls.isEmpty() -> "text"
             hasVideo -> "video"
             else -> "image"
         }
+        val primaryUrl = uploadedUrls.firstOrNull().orEmpty()
         val body = JSONObject()
             .put("user_id", uid)
-            .put("content", caption.trim())
+            .put("owner_username", ownerUsername.trim().removePrefix("@"))
+            .put("caption", trimmed)
+            .put("content", trimmed)
+            .put("media_url", primaryUrl)
             .put("media_type", mediaType)
+            .put("is_video", hasVideo)
+            .put("duration_sec", durationSec.coerceAtLeast(0))
+            .put("visibility", resolvedVisibility)
+            .put("is_archived", false)
+            .put("is_spoiler", isSpoiler)
         if (uploadedUrls.isNotEmpty()) {
-            body.put("media_url", uploadedUrls.first())
             val arr = JSONArray()
             uploadedUrls.forEach { arr.put(it) }
             body.put("media_urls", arr)
         }
         if (aspectRatio > 0f) body.put("aspect_ratio", aspectRatio.toDouble())
-        val hashtags = extractHashtags(caption)
+        val hashtags = extractHashtags(trimmed)
         if (hashtags.isNotEmpty()) {
             val hArr = JSONArray()
             hashtags.forEach { hArr.put(it) }
@@ -176,18 +199,39 @@ class SocialRepository(
 
         val res = http.restPost("posts", body)
         if (res is AppResult.Error && (res.code == 400 || res.message.contains("column", ignoreCase = true))) {
-            // Backward-compatible fallback if 004_unified_schema columns aren't migrated yet
+            // Live-schema fallback without optional extended columns (media_urls, aspect_ratio, hashtags)
+            val liveCore = JSONObject()
+                .put("user_id", uid)
+                .put("owner_username", ownerUsername.trim().removePrefix("@"))
+                .put("caption", trimmed)
+                .put("content", trimmed)
+                .put("media_url", primaryUrl)
+                .put("media_type", mediaType)
+                .put("is_video", hasVideo)
+                .put("duration_sec", durationSec.coerceAtLeast(0))
+                .put("visibility", resolvedVisibility)
+                .put("is_archived", false)
+                .put("is_spoiler", isSpoiler)
+            val coreRes = http.restPost("posts", liveCore)
+            if (coreRes is AppResult.Success) {
+                onProgress(100)
+                return if (coreRes.data.length() > 0) {
+                    AppResult.Success(parsePost(coreRes.data.getJSONObject(0)).copy(mediaUrls = uploadedUrls))
+                } else {
+                    AppResult.Error("Post created but no record returned.")
+                }
+            }
             val legacy = JSONObject()
                 .put("user_id", uid)
-                .put("content", caption.trim())
+                .put("content", trimmed)
+                .put("media_url", primaryUrl)
                 .put("media_type", mediaType)
-            uploadedUrls.firstOrNull()?.let { legacy.put("media_url", it) }
             val fallbackRes = http.restPost("posts", legacy)
             onProgress(100)
             return when (fallbackRes) {
                 is AppResult.Error -> fallbackRes
                 is AppResult.Success -> {
-                    if (fallbackRes.data.length() > 0) AppResult.Success(parsePost(fallbackRes.data.getJSONObject(0)).copy(mediaUrls = uploadedUrls))
+                    if (fallbackRes.data.length() > 0) AppResult.Success(parsePost(fallbackRes.data.getJSONObject(0)).copy(mediaUrls = uploadedUrls, isSpoiler = isSpoiler, visibility = resolvedVisibility))
                     else AppResult.Error("Post created but no record returned.")
                 }
             }
@@ -537,17 +581,28 @@ class SocialRepository(
         val aspect = if (obj.has("aspect_ratio") && !obj.isNull("aspect_ratio")) {
             obj.optDouble("aspect_ratio", 0.0).toFloat()
         } else 0f
+        val caption = obj.optAnyString("caption")
+        val content = obj.optAnyString("content", "body").ifBlank { caption }
+        val resolvedType = parseMediaType(obj.optAnyString("media_type"), url ?: urls.firstOrNull())
+        val isVideo = obj.optAnyBool("is_video") || resolvedType == MediaType.VIDEO
         return Post(
             id = obj.optAnyString("id"),
             authorId = obj.optAnyString("user_id", "author_id"),
-            content = obj.optAnyString("content", "caption", "body"),
+            ownerUsername = obj.optAnyString("owner_username"),
+            caption = caption.ifBlank { content },
+            content = content,
             mediaUrl = url ?: urls.firstOrNull(),
             mediaUrls = urls,
-            mediaType = parseMediaType(obj.optAnyString("media_type"), url ?: urls.firstOrNull()),
+            mediaType = if (isVideo) MediaType.VIDEO else resolvedType,
+            isVideo = isVideo,
+            durationSec = obj.optAnyInt("duration_sec"),
             aspectRatio = aspect,
             likesCount = obj.optAnyInt("likes_count"),
             commentsCount = obj.optAnyInt("comments_count"),
+            viewsCount = obj.optAnyInt("views_count"),
             isPinned = obj.optAnyBool("is_pinned"),
+            isArchived = obj.optAnyBool("is_archived"),
+            isSpoiler = obj.optAnyBool("is_spoiler"),
             visibility = obj.optAnyString("visibility").ifBlank { "public" },
             createdAt = obj.optAnyString("created_at"),
         )

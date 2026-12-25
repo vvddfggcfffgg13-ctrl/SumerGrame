@@ -527,6 +527,7 @@ class SupabaseHttpClient(
                     "23502" -> return "A required database field is missing."
                     "42501" -> return "Permission denied by security policy."
                     "42703", "PGRST204" -> return "Database column mismatch with app query."
+                    "42P01", "PGRST205" -> return "Optional database relation is not available yet (PGRST205)."
                     "22P02" -> return "Invalid data format."
                 }
                 val msg = obj.optString("msg")

@@ -240,6 +240,9 @@ private fun SumerGramRoot(
     val adminAuditLogs by adminVm.auditLogs.collectAsStateWithLifecycle()
     val adminLoading by adminVm.loading.collectAsStateWithLifecycle()
     val adminMessage by adminVm.message.collectAsStateWithLifecycle()
+    val migrationPreview by adminVm.migrationPreview.collectAsStateWithLifecycle()
+    val migrationReport by adminVm.migrationReport.collectAsStateWithLifecycle()
+    val migrationRunning by adminVm.migrationRunning.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val appContext = LocalContext.current
@@ -455,6 +458,8 @@ private fun SumerGramRoot(
                                     messagingVm.openConversationWithPeer(user) { currentRoute = Routes.CHATS }
                                 },
                                 onCallUser = { user -> startCallChecked(user, CallType.VOICE) },
+                                onVideoCallUser = { user -> startCallChecked(user, CallType.VIDEO) },
+                                onAutoLoad = { socialVm.searchExplore("") },
                                 onJoinChannel = { channel ->
                                     socialVm.joinChannel(channel) { ok, err ->
                                         mainVm.showBanner(if (ok) "Joined ${channel.name}" else err)
@@ -469,9 +474,28 @@ private fun SumerGramRoot(
                                 uploadProgress = uploadProgress,
                                 initialTab = createInitialTab,
                                 defaultStoryPrivacy = prefs.defaultStoryPrivacy,
-                                onPublishPostMulti = socialVm::publishPostMulti,
+                                onPublishPostMulti = { caption, items, aspect, visibility, isSpoiler, done ->
+                                    socialVm.publishPostMulti(
+                                        caption = caption,
+                                        mediaItems = items,
+                                        aspectRatio = aspect,
+                                        ownerUsername = myProfile?.username.orEmpty(),
+                                        visibility = visibility,
+                                        isSpoiler = isSpoiler,
+                                        onDone = done,
+                                    )
+                                },
                                 onPublishStory = socialVm::publishStory,
-                                onCreateChannel = socialVm::createChannel,
+                                onCreateChannel = { name, username, desc, isPrivate, done ->
+                                    socialVm.createChannel(
+                                        name = name,
+                                        description = desc,
+                                        isPrivate = isPrivate,
+                                        username = username,
+                                        visibility = if (isPrivate) "private" else "public",
+                                        onDone = done,
+                                    )
+                                },
                                 onCancelUpload = socialVm::cancelUpload,
                                 onShowMessage = mainVm::showBanner,
                                 onSuccessNavigateHome = { createInitialTab = 0; currentRoute = Routes.HOME },
@@ -504,6 +528,9 @@ private fun SumerGramRoot(
                                 onLoadFollowers = { myProfile?.id?.let(socialVm::loadFollowers) },
                                 onLoadFollowing = { myProfile?.id?.let(socialVm::loadFollowing) },
                                 onUpdateProfile = mainVm::updateProfile,
+                                onUpdateProfileNames = { first, last, username, bio, avatar, cover, done ->
+                                    mainVm.updateProfile(first, last, username, bio, avatar, cover, done)
+                                },
                                 onLikePost = socialVm::toggleLike,
                                 onSavePost = socialVm::toggleSave,
                                 onCommentPost = { post ->
@@ -708,6 +735,7 @@ private fun SumerGramRoot(
                     onSetAllowMessagesFrom = mainVm::setAllowMessagesFrom,
                     onSetDefaultStoryPrivacy = mainVm::setDefaultStoryPrivacy,
                     onSetAllowCommentsFrom = mainVm::setAllowCommentsFrom,
+                    onSetPrivacyCalls = mainVm::setPrivacyCalls,
                     onSetHiddenWords = mainVm::setHiddenWords,
                     onSetNotifyCategory = mainVm::setNotifyCategory,
                     onSetMediaQuality = mainVm::setMediaQuality,
@@ -751,15 +779,22 @@ private fun SumerGramRoot(
                     diagnosticsRunning = diagnosticsRunning,
                     loading = adminLoading,
                     statusMessage = adminMessage,
+                    migrationPreview = migrationPreview,
+                    migrationReport = migrationReport,
+                    migrationRunning = migrationRunning,
                     onRefresh = adminVm::refreshAll,
                     onSearchUsers = adminVm::searchUsers,
                     onToggleSuspend = { adminVm.toggleSuspendUser(it) },
                     onToggleVerify = adminVm::toggleDirectVerify,
+                    onSetVerify = adminVm::setDirectVerify,
                     onReviewVerification = adminVm::reviewVerification,
                     onResolveReport = adminVm::resolveReport,
                     onDeleteReportedTarget = adminVm::deleteReportedTarget,
                     onSaveAppConfig = { cfg -> adminVm.saveAppConfig(cfg) { mainVm.refreshAppConfig() } },
                     onRunDiagnostics = mainVm::runDiagnostics,
+                    onInspectMigration = adminVm::inspectMigration,
+                    onRunMigration = adminVm::runMigration,
+                    onClearMigration = adminVm::clearMigrationState,
                     onBack = { showAdminDashboard = false },
                 )
             }

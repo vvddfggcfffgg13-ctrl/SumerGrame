@@ -124,11 +124,20 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _loading.value = true
             _error.value = null
-            val convRes = container.messagingRepo.fetchConversations()
+            val prefs = container.preferences.preferencesFlow.firstOrNull()
+            val convRes = container.messagingRepo.fetchConversations(
+                pinnedIds = prefs?.pinnedConversationIds.orEmpty(),
+                archivedIds = prefs?.archivedConversationIds.orEmpty(),
+                mutedIds = prefs?.mutedConversationIds.orEmpty(),
+            )
             val chanRes = container.messagingRepo.fetchChannels()
             if (convRes is AppResult.Success) _conversations.value = convRes.data
             if (chanRes is AppResult.Success) _channels.value = chanRes.data
-            if (convRes is AppResult.Error && chanRes is AppResult.Error) _error.value = convRes.message
+            if (convRes is AppResult.Error && chanRes is AppResult.Error &&
+                !com.example.data.remote.SupabaseConfig.isExpectedRlsOrMissing(convRes.code, convRes.message)
+            ) {
+                _error.value = convRes.message
+            }
             _loading.value = false
         }
     }
@@ -193,8 +202,7 @@ class MessagingViewModel(private val container: AppContainer) : ViewModel() {
         }.sortedWith(compareByDescending<Conversation> { it.isPinned }.thenByDescending { it.lastMessageAt })
 
         viewModelScope.launch {
-            val res = container.messagingRepo.updateConversationFlag(conversation.id, flag, next)
-            if (res is AppResult.Error) refreshInbox()
+            container.preferences.setConversationFlag(flag, conversation.id, next)
         }
     }
 

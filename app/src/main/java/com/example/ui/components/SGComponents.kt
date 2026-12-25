@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,9 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -57,24 +64,68 @@ import com.example.ui.theme.SumerTheme
 
 /**
  * Official verification badge rendered beside display names across the entire app.
+ * Supports style ("check", "seal", "developer") and colorKey ("blue", "gold", "purple", "emerald", "rose", "silver").
  */
 @Composable
 fun VerifiedBadge(
     isVerified: Boolean,
     size: Dp = 16.dp,
+    style: String? = null,
+    colorKey: String? = null,
     modifier: Modifier = Modifier,
 ) {
     if (!isVerified) return
+    val icon = when (style?.lowercase()?.trim()) {
+        "check" -> androidx.compose.material.icons.Icons.Rounded.CheckCircle
+        "developer" -> androidx.compose.material.icons.Icons.Rounded.Shield
+        else -> Icons.Rounded.Verified
+    }
     Icon(
-        imageVector = Icons.Rounded.Verified,
+        imageVector = icon,
         contentDescription = stringResource(R.string.verified_badge_desc),
-        tint = SGColors.VerifiedBlue,
+        tint = SGColors.verifiedColor(colorKey),
         modifier = modifier.size(size),
     )
 }
 
 /**
- * Displays a user's name cleanly paired with an optional verified badge.
+ * Compact glass pill badge distinguishing official SumerGram developers.
+ */
+@Composable
+fun DeveloperBadge(
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val tint = SGColors.SubtlePurple
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = 0.16f))
+            .border(0.75.dp, tint.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+            .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 2.dp else 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = androidx.compose.material.icons.Icons.Rounded.Code,
+            contentDescription = stringResource(R.string.developer_badge_label),
+            tint = tint,
+            modifier = Modifier.size(if (compact) 11.dp else 13.dp),
+        )
+        if (!compact) {
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = stringResource(R.string.developer_badge_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = tint,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Displays a user's name cleanly paired with an optional styled verified badge and developer chip.
  */
 @Composable
 fun NameWithBadge(
@@ -84,6 +135,9 @@ fun NameWithBadge(
     color: Color = SumerTheme.glass.textPrimary,
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall,
     badgeSize: Dp = 15.dp,
+    verifiedStyle: String? = null,
+    verifiedColorKey: String? = null,
+    isDeveloper: Boolean = false,
 ) {
     Row(
         modifier = modifier,
@@ -99,7 +153,74 @@ fun NameWithBadge(
         )
         if (isVerified) {
             Spacer(Modifier.width(4.dp))
-            VerifiedBadge(isVerified = true, size = badgeSize)
+            VerifiedBadge(
+                isVerified = true,
+                size = badgeSize,
+                style = verifiedStyle,
+                colorKey = verifiedColorKey,
+            )
+        }
+        if (isDeveloper) {
+            Spacer(Modifier.width(5.dp))
+            DeveloperBadge(compact = true)
+        }
+    }
+}
+
+/**
+ * Frosted glass overlay masking spoiler posts until the user taps to reveal.
+ */
+@Composable
+fun SpoilerMediaOverlay(
+    isSpoiler: Boolean,
+    revealed: Boolean,
+    onReveal: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier = modifier) {
+        Box(
+            modifier = if (isSpoiler && !revealed) {
+                Modifier.blur(26.dp)
+            } else {
+                Modifier
+            }
+        ) {
+            content()
+        }
+        if (isSpoiler && !revealed) {
+            val glass = SumerTheme.glass
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.Black.copy(alpha = if (glass.isDark) 0.56f else 0.48f))
+                    .clickable(onClick = onReveal)
+                    .testTag("spoiler_reveal_overlay"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Rounded.VisibilityOff,
+                        contentDescription = stringResource(R.string.spoiler_tap_to_reveal),
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.spoiler_badge_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.spoiler_tap_to_reveal),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.85f),
+                    )
+                }
+            }
         }
     }
 }

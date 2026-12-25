@@ -81,6 +81,7 @@ import com.example.domain.PrivacyScope
 import com.example.domain.Profile
 import com.example.domain.SavedAccountMeta
 import com.example.domain.StoryPrivacy
+import com.example.ui.components.DeveloperBadge
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
@@ -111,6 +112,7 @@ fun ProfileScreen(
     onLoadFollowers: () -> Unit,
     onLoadFollowing: () -> Unit,
     onUpdateProfile: (String, String, String, Uri?, Uri?, (Boolean, String?) -> Unit) -> Unit,
+    onUpdateProfileNames: ((String, String, String, String, Uri?, Uri?, (Boolean, String?) -> Unit) -> Unit)? = null,
     onLikePost: (Post) -> Unit,
     onSavePost: (Post) -> Unit,
     onCommentPost: (Post) -> Unit,
@@ -212,8 +214,11 @@ fun ProfileScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             NameWithBadge(
-                                name = profile?.displayName ?: "SumerGram Member",
+                                name = profile?.resolvedFullName ?: "SumerGram Member",
                                 isVerified = profile?.isVerified == true,
+                                verifiedStyle = profile?.verifiedStyle,
+                                verifiedColorKey = profile?.verifiedColorKey,
+                                isDeveloper = profile?.isDeveloper == true,
                                 style = MaterialTheme.typography.headlineSmall,
                                 badgeSize = 20.dp,
                             )
@@ -222,6 +227,10 @@ fun ProfileScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = glass.textSecondary,
                             )
+                            if (profile?.isDeveloper == true) {
+                                Spacer(Modifier.height(4.dp))
+                                DeveloperBadge()
+                            }
                         }
                         GlassPrimaryButton(
                             text = stringResource(R.string.profile_edit),
@@ -359,7 +368,16 @@ fun ProfileScreen(
     }
 
     if (showEditSheet && profile != null) {
-        var displayName by remember { mutableStateOf(profile.displayName) }
+        val initialFirst = remember(profile.id, profile.firstName, profile.displayName) {
+            profile.firstName.ifBlank { profile.displayName.substringBefore(" ") }
+        }
+        val initialLast = remember(profile.id, profile.lastName, profile.displayName) {
+            profile.lastName.ifBlank {
+                if (profile.displayName.contains(" ")) profile.displayName.substringAfter(" ") else ""
+            }
+        }
+        var firstName by remember { mutableStateOf(initialFirst) }
+        var lastName by remember { mutableStateOf(initialLast) }
         var username by remember { mutableStateOf(profile.username) }
         var bio by remember { mutableStateOf(profile.bio) }
         var saving by remember { mutableStateOf(false) }
@@ -376,7 +394,10 @@ fun ProfileScreen(
                         Text(if (pendingCoverUri != null) "Cover ready ✓" else stringResource(R.string.profile_change_cover), color = glass.accent)
                     }
                 }
-                GlassTextField(displayName, { displayName = it }, stringResource(R.string.auth_display_name))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassTextField(firstName, { firstName = it }, stringResource(R.string.profile_first_name), modifier = Modifier.weight(1f))
+                    GlassTextField(lastName, { lastName = it }, stringResource(R.string.profile_last_name), modifier = Modifier.weight(1f))
+                }
                 Spacer(Modifier.height(10.dp))
                 GlassTextField(username, { username = it }, stringResource(R.string.auth_username))
                 Spacer(Modifier.height(10.dp))
@@ -387,7 +408,7 @@ fun ProfileScreen(
                     loading = saving,
                     onClick = {
                         saving = true
-                        onUpdateProfile(displayName, username, bio, pendingAvatarUri, pendingCoverUri) { ok, err ->
+                        val finish: (Boolean, String?) -> Unit = { ok, err ->
                             saving = false
                             if (ok) {
                                 pendingAvatarUri = null
@@ -396,6 +417,12 @@ fun ProfileScreen(
                             } else {
                                 onShowMessage(err ?: "Update failed.")
                             }
+                        }
+                        if (onUpdateProfileNames != null) {
+                            onUpdateProfileNames(firstName, lastName, username, bio, pendingAvatarUri, pendingCoverUri, finish)
+                        } else {
+                            val combined = listOf(firstName.trim(), lastName.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+                            onUpdateProfile(combined, username, bio, pendingAvatarUri, pendingCoverUri, finish)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -415,10 +442,17 @@ fun ProfileScreen(
                 } else {
                     followList.forEach { p ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            LiquidAvatar(p.avatarUrl, p.displayName, size = 40.dp)
+                            LiquidAvatar(p.avatarUrl, p.resolvedFullName, size = 40.dp)
                             Spacer(Modifier.width(10.dp))
                             Column {
-                                NameWithBadge(p.displayName, p.isVerified, badgeSize = 14.dp)
+                                NameWithBadge(
+                                    name = p.resolvedFullName,
+                                    isVerified = p.isVerified,
+                                    verifiedStyle = p.verifiedStyle,
+                                    verifiedColorKey = p.verifiedColorKey,
+                                    isDeveloper = p.isDeveloper,
+                                    badgeSize = 14.dp,
+                                )
                                 Text(bidiLtr("@${p.username}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
                             }
                         }
@@ -489,7 +523,14 @@ fun NotificationsOverlay(
                             LiquidAvatar(n.actor?.avatarUrl, n.actor?.displayName ?: n.title, size = 40.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                NameWithBadge(n.title, n.actor?.isVerified == true, badgeSize = 13.dp)
+                                NameWithBadge(
+                                    name = n.title,
+                                    isVerified = n.actor?.isVerified == true,
+                                    verifiedStyle = n.actor?.verifiedStyle,
+                                    verifiedColorKey = n.actor?.verifiedColorKey,
+                                    isDeveloper = n.actor?.isDeveloper == true,
+                                    badgeSize = 13.dp,
+                                )
                                 Text(n.body, style = MaterialTheme.typography.bodySmall, color = glass.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             if (!n.isRead) {
@@ -528,6 +569,7 @@ fun SettingsScreen(
     onSetAllowMessagesFrom: (PrivacyScope) -> Unit = {},
     onSetDefaultStoryPrivacy: (StoryPrivacy) -> Unit = {},
     onSetAllowCommentsFrom: (PrivacyScope) -> Unit = {},
+    onSetPrivacyCalls: (PrivacyScope) -> Unit = {},
     onSetHiddenWords: (String) -> Unit = {},
     onSetNotifyCategory: (String, Boolean) -> Unit = { _, _ -> },
     onSetMediaQuality: (MediaQuality) -> Unit = {},
@@ -691,6 +733,8 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(8.dp))
                     ScopeChipRow(stringResource(R.string.settings_who_messages), preferences.allowMessagesFrom, onSetAllowMessagesFrom)
+                    Spacer(Modifier.height(6.dp))
+                    ScopeChipRow(stringResource(R.string.settings_who_calls), preferences.privacyCalls, onSetPrivacyCalls)
                     Spacer(Modifier.height(6.dp))
                     ScopeChipRow(stringResource(R.string.settings_who_comments), preferences.allowCommentsFrom, onSetAllowCommentsFrom)
                     Spacer(Modifier.height(6.dp))

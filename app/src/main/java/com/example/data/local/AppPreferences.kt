@@ -38,7 +38,11 @@ data class UserPreferences(
     val defaultStoryPrivacy: StoryPrivacy = StoryPrivacy.PUBLIC,
     val allowCommentsFrom: PrivacyScope = PrivacyScope.EVERYONE,
     val allowMentionsFrom: PrivacyScope = PrivacyScope.EVERYONE,
+    val privacyCalls: PrivacyScope = PrivacyScope.EVERYONE,
     val hiddenWords: List<String> = emptyList(),
+    val pinnedConversationIds: Set<String> = emptySet(),
+    val archivedConversationIds: Set<String> = emptySet(),
+    val mutedConversationIds: Set<String> = emptySet(),
 )
 
 class AppPreferences(private val context: Context) {
@@ -62,8 +66,12 @@ class AppPreferences(private val context: Context) {
         val DEFAULT_STORY_PRIVACY = stringPreferencesKey("default_story_privacy")
         val ALLOW_COMMENTS = stringPreferencesKey("allow_comments_from")
         val ALLOW_MENTIONS = stringPreferencesKey("allow_mentions_from")
+        val PRIVACY_CALLS = stringPreferencesKey("privacy_calls")
         val HIDDEN_WORDS = stringPreferencesKey("hidden_words")
         val RECENT_EMOJIS = stringPreferencesKey("recent_emojis")
+        val PINNED_CONVS = stringPreferencesKey("pinned_conversations")
+        val ARCHIVED_CONVS = stringPreferencesKey("archived_conversations")
+        val MUTED_CONVS = stringPreferencesKey("muted_conversations")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.sumerPrefsDataStore.data
@@ -93,11 +101,15 @@ class AppPreferences(private val context: Context) {
                 defaultStoryPrivacy = StoryPrivacy.fromWire(prefs[Keys.DEFAULT_STORY_PRIVACY]),
                 allowCommentsFrom = PrivacyScope.fromWire(prefs[Keys.ALLOW_COMMENTS]),
                 allowMentionsFrom = PrivacyScope.fromWire(prefs[Keys.ALLOW_MENTIONS]),
+                privacyCalls = PrivacyScope.fromWire(prefs[Keys.PRIVACY_CALLS]),
                 hiddenWords = prefs[Keys.HIDDEN_WORDS]
                     ?.split(WORD_SEP)
                     ?.map { it.trim() }
                     ?.filter { it.isNotEmpty() }
                     .orEmpty(),
+                pinnedConversationIds = prefs[Keys.PINNED_CONVS]?.split(WORD_SEP)?.filter { it.isNotBlank() }?.toSet().orEmpty(),
+                archivedConversationIds = prefs[Keys.ARCHIVED_CONVS]?.split(WORD_SEP)?.filter { it.isNotBlank() }?.toSet().orEmpty(),
+                mutedConversationIds = prefs[Keys.MUTED_CONVS]?.split(WORD_SEP)?.filter { it.isNotBlank() }?.toSet().orEmpty(),
             )
         }
 
@@ -198,6 +210,24 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setAllowMentionsFrom(scope: PrivacyScope) {
         context.sumerPrefsDataStore.edit { it[Keys.ALLOW_MENTIONS] = scope.wireValue }
+    }
+
+    suspend fun setPrivacyCalls(scope: PrivacyScope) {
+        context.sumerPrefsDataStore.edit { it[Keys.PRIVACY_CALLS] = scope.wireValue }
+    }
+
+    suspend fun setConversationFlag(flag: String, conversationId: String, enabled: Boolean) {
+        val key = when (flag) {
+            "pinned" -> Keys.PINNED_CONVS
+            "archived" -> Keys.ARCHIVED_CONVS
+            "muted" -> Keys.MUTED_CONVS
+            else -> return
+        }
+        context.sumerPrefsDataStore.edit { prefs ->
+            val current = prefs[key]?.split(WORD_SEP)?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+            if (enabled) current.add(conversationId) else current.remove(conversationId)
+            prefs[key] = current.joinToString(WORD_SEP)
+        }
     }
 
     suspend fun setHiddenWords(words: List<String>) {

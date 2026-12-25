@@ -35,13 +35,24 @@ class MessagingChannelRepository(
 ) {
     // ── Direct Messaging ────────────────────────────────────────────────────────
 
-    suspend fun fetchConversations(): AppResult<List<Conversation>> {
+    suspend fun fetchConversations(
+        pinnedIds: Set<String> = emptySet(),
+        archivedIds: Set<String> = emptySet(),
+        mutedIds: Set<String> = emptySet(),
+    ): AppResult<List<Conversation>> {
         val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
         val enc = SupabaseConfig.encodeQuery(me)
-        val query = "or=(user1_id.eq.$enc,user2_id.eq.$enc,participant_one.eq.$enc,participant_two.eq.$enc)&select=*&order=updated_at.desc"
-        val res = when (val filtered = http.restGetArray("conversations", query)) {
-            is AppResult.Success -> filtered
-            is AppResult.Error -> http.restGetArray("conversations", "select=*&order=updated_at.desc&limit=40")
+        val primaryQuery = "or=(user_a.eq.$enc,user_b.eq.$enc)&select=*&order=last_message_at.desc"
+        val res = when (val primary = http.restGetArray("conversations", primaryQuery)) {
+            is AppResult.Success -> primary
+            is AppResult.Error -> {
+                val updatedOrder = http.restGetArray(
+                    "conversations",
+                    "or=(user_a.eq.$enc,user_b.eq.$enc)&select=*&order=updated_at.desc",
+                )
+                if (updatedOrder is AppResult.Success) updatedOrder
+                else http.restGetArray("conversations", "select=*&order=created_at.desc&limit=40")
+            }
         }
         return when (res) {
             is AppResult.Error -> res
@@ -50,22 +61,22 @@ class MessagingChannelRepository(
                 val raw = mutableListOf<Conversation>()
                 for (i in 0 until res.data.length()) {
                     val obj = res.data.getJSONObject(i)
-                    val u1 = obj.optAnyString("user1_id", "participant_one", "sender_id", "created_by")
-                    val u2 = obj.optAnyString("user2_id", "participant_two", "receiver_id", "peer_id")
-                    if (u1.isNotBlank() && u2.isNotBlank() && u1 != me && u2 != me) continue
-                    val isU1 = u1 == me
-                    val peerId = if (isU1) u2 else u1
+                    val id = obj.optAnyString("id")
+                    val uA = obj.optAnyString("user_a", "user1_id", "participant_one", "created_by")
+                    val uB = obj.optAnyString("user_b", "user2_id", "participant_two", "peer_id")
+                    if (uA.isNotBlank() && uB.isNotBlank() && uA != me && uB != me) continue
+                    val peerId = if (uA == me) uB else uA
                     if (peerId.isNotBlank()) peerIds.add(peerId)
                     raw.add(
                         Conversation(
-                            id = obj.optAnyString("id"),
+                            id = id,
                             peerId = peerId,
                             lastMessage = obj.optAnyString("last_message", "last_message_text"),
                             lastMessageAt = obj.optAnyString("last_message_at", "updated_at", "created_at"),
                             unreadCount = obj.optAnyInt("unread_count"),
-                            isPinned = if (isU1) obj.optAnyBool("pinned_by_u1") else obj.optAnyBool("pinned_by_u2"),
-                            isArchived = if (isU1) obj.optAnyBool("archived_by_u1") else obj.optAnyBool("archived_by_u2"),
-                            isMuted = if (isU1) obj.optAnyBool("muted_by_u1") else obj.optAnyBool("muted_by_u2"),
+                            isPinned = id in pinnedIds,
+                            isArchived = id in archivedIds,
+                            isMuted = id in mutedIds,
                         )
                     )
                 }
@@ -85,47 +96,60 @@ class MessagingChannelRepository(
             ?.firstOrNull { it.peerId == peerId }
         if (existing != null) return AppResult.Success(existing)
 
+        val now = isoNow()
         val body = JSONObject()
-            .put("user1_id", me)
-            .put("user2_id", peerId)
-        return when (val res = http.restPost("conversations", body)) {
+            .put("user_a", me)
+            .put("user_b", peerId)
+            .put("created_by", me)
+            .put("last_message_at", now)
+        val res = http.restPost("conversations", body)
+        val finalRes = if (res is AppResult.Error && (res.code == 400 || res.message.contains("column", ignoreCase = true))) {
+            val minimal = JSONObject()
+                .put("user_a", me)
+                .put("user_b", peerId)
+                .put("created_by", me)
+            http.restPost("conversations", minimal)
+        } else res
+        return when (finalRes) {
             is AppResult.Error -> {
-                if (res.code == 409) {
+                if (finalRes.code == 409) {
                     val retry = (fetchConversations() as? AppResult.Success)?.data
                         ?.firstOrNull { it.peerId == peerId }
-                    if (retry != null) AppResult.Success(retry) else res
-                } else res
+                    if (retry != null) AppResult.Success(retry) else finalRes
+                } else finalRes
             }
             is AppResult.Success -> {
-                val id = if (res.data.length() > 0) res.data.getJSONObject(0).optAnyString("id") else UUID.randomUUID().toString()
+                val id = if (finalRes.data.length() > 0) finalRes.data.getJSONObject(0).optAnyString("id") else UUID.randomUUID().toString()
                 val peer = (profiles.getProfile(peerId) as? AppResult.Success)?.data
-                AppResult.Success(Conversation(id = id, peerId = peerId, peer = peer))
+                AppResult.Success(Conversation(id = id, peerId = peerId, peer = peer, lastMessageAt = now))
             }
         }
     }
 
-    suspend fun updateConversationFlag(conversationId: String, flagPrefix: String, value: Boolean): AppResult<Unit> {
-        val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
-        val convRes = http.restGetArray("conversations", "id=eq.${SupabaseConfig.encodeQuery(conversationId)}&select=user1_id,user2_id")
-        if (convRes !is AppResult.Success || convRes.data.length() == 0) {
-            return AppResult.Error("Conversation not found.")
-        }
-        val u1 = convRes.data.getJSONObject(0).optAnyString("user1_id")
-        val col = if (u1 == me) "${flagPrefix}_by_u1" else "${flagPrefix}_by_u2"
-        return when (val r = http.restPatch("conversations", "id=eq.${SupabaseConfig.encodeQuery(conversationId)}", JSONObject().put(col, value))) {
-            is AppResult.Error -> r
-            is AppResult.Success -> AppResult.Success(Unit)
-        }
-    }
+    /**
+     * Conversation pin/archive/mute flags are persisted locally via AppPreferences
+     * because the live `conversations` table only stores user_a/user_b/created_by/timestamps.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun updateConversationFlag(conversationId: String, flagPrefix: String, value: Boolean): AppResult<Unit> =
+        AppResult.Success(Unit)
 
     suspend fun deleteConversation(conversationId: String): AppResult<Unit> =
         http.restDelete("conversations", "id=eq.${SupabaseConfig.encodeQuery(conversationId)}")
 
     private suspend fun touchConversationLastMessage(conversationId: String, preview: String) {
+        val now = isoNow()
         val patch = JSONObject()
-            .put("last_message", preview.take(120))
-            .put("updated_at", isoNow())
-        http.restPatch("conversations", "id=eq.${SupabaseConfig.encodeQuery(conversationId)}", patch)
+            .put("last_message_at", now)
+            .put("updated_at", now)
+        val res = http.restPatch("conversations", "id=eq.${SupabaseConfig.encodeQuery(conversationId)}", patch)
+        if (res is AppResult.Error) {
+            http.restPatch(
+                "conversations",
+                "id=eq.${SupabaseConfig.encodeQuery(conversationId)}",
+                JSONObject().put("updated_at", now),
+            )
+        }
     }
 
     private fun isoNow(): String {
@@ -357,7 +381,7 @@ class MessagingChannelRepository(
             .put("status", status)
             .put("duration_sec", durationSec.coerceAtLeast(0))
         return when (val r = http.restPost("call_logs", body)) {
-            is AppResult.Error -> r
+            is AppResult.Error -> if (SupabaseConfig.isExpectedRlsOrMissing(r.code, r.message)) AppResult.Success(Unit) else r
             is AppResult.Success -> AppResult.Success(Unit)
         }
     }
@@ -367,7 +391,10 @@ class MessagingChannelRepository(
         val enc = SupabaseConfig.encodeQuery(me)
         val q = "or=(caller_id.eq.$enc,callee_id.eq.$enc)&select=*&order=started_at.desc&limit=40"
         return when (val res = http.restGetArray("call_logs", q)) {
-            is AppResult.Error -> res
+            is AppResult.Error -> {
+                if (SupabaseConfig.isExpectedRlsOrMissing(res.code, res.message)) AppResult.Success(emptyList())
+                else res
+            }
             is AppResult.Success -> {
                 val peerIds = mutableSetOf<String>()
                 val raw = mutableListOf<CallLogEntry>()
@@ -404,10 +431,20 @@ class MessagingChannelRepository(
         val query = if (searchQuery.isNullOrBlank()) {
             "select=*&order=created_at.desc&limit=50"
         } else {
-            val safe = searchQuery.trim().replace(",", "")
-            "name=ilike.${SupabaseConfig.encodeQuery("*$safe*")}&select=*&limit=50"
+            val safe = searchQuery.trim().removePrefix("@").replace(",", "")
+            val enc = SupabaseConfig.encodeQuery("*$safe*")
+            "or=(name.ilike.$enc,username.ilike.$enc)&select=*&limit=50"
         }
-        return when (val res = http.restGetArray("channels", query)) {
+        val res = when (val primary = http.restGetArray("channels", query)) {
+            is AppResult.Success -> primary
+            is AppResult.Error -> {
+                if (!searchQuery.isNullOrBlank()) {
+                    val safe = searchQuery.trim().replace(",", "")
+                    http.restGetArray("channels", "name=ilike.${SupabaseConfig.encodeQuery("*$safe*")}&select=*&limit=50")
+                } else primary
+            }
+        }
+        return when (res) {
             is AppResult.Error -> res
             is AppResult.Success -> {
                 val me = profiles.currentUserId
@@ -417,15 +454,20 @@ class MessagingChannelRepository(
                     val obj = res.data.getJSONObject(i)
                     val id = obj.optAnyString("id")
                     val role = membershipMap[id]
-                    val isPrivate = obj.optAnyBool("is_private", "private")
+                    val visibility = obj.optAnyString("visibility").ifBlank {
+                        if (obj.optAnyBool("is_private", "private")) "private" else "public"
+                    }
+                    val isPrivate = obj.optAnyBool("is_private", "private") || visibility.equals("private", ignoreCase = true)
                     val ownerId = obj.optAnyString("owner_id", "created_by")
                     if (isPrivate && role == null && ownerId != me) continue
                     list.add(
                         Channel(
                             id = id,
                             name = obj.optAnyString("name", "title").ifBlank { "Channel" },
+                            username = obj.optAnyString("username"),
                             description = obj.optAnyString("description", "bio"),
                             avatarUrl = obj.optNullableString("avatar_url", "image_url"),
+                            visibility = visibility,
                             isPrivate = isPrivate,
                             ownerId = ownerId,
                             membersCount = obj.optAnyInt("members_count"),
@@ -452,17 +494,36 @@ class MessagingChannelRepository(
         return map
     }
 
-    suspend fun createChannel(name: String, description: String, isPrivate: Boolean): AppResult<Channel> {
+    suspend fun createChannel(
+        name: String,
+        description: String,
+        isPrivate: Boolean,
+        username: String = "",
+        visibility: String = if (isPrivate) "private" else "public",
+    ): AppResult<Channel> {
         val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        val cleanUser = username.trim().removePrefix("@").lowercase()
+        val resolvedVis = if (isPrivate) "private" else visibility.lowercase().takeIf { it in setOf("public", "private") } ?: "public"
         val body = JSONObject()
             .put("name", name.trim())
             .put("description", description.trim())
-            .put("is_private", isPrivate)
+            .put("is_private", isPrivate || resolvedVis == "private")
+            .put("visibility", resolvedVis)
             .put("owner_id", me)
-        return when (val res = http.restPost("channels", body)) {
-            is AppResult.Error -> res
+        if (cleanUser.isNotBlank()) body.put("username", cleanUser)
+        val res = http.restPost("channels", body)
+        val finalRes = if (res is AppResult.Error && (res.code == 400 || res.message.contains("column", ignoreCase = true))) {
+            val minimal = JSONObject()
+                .put("name", name.trim())
+                .put("description", description.trim())
+                .put("is_private", isPrivate || resolvedVis == "private")
+                .put("owner_id", me)
+            http.restPost("channels", minimal)
+        } else res
+        return when (finalRes) {
+            is AppResult.Error -> finalRes
             is AppResult.Success -> {
-                val obj = if (res.data.length() > 0) res.data.getJSONObject(0) else JSONObject()
+                val obj = if (finalRes.data.length() > 0) finalRes.data.getJSONObject(0) else JSONObject()
                 val channelId = obj.optAnyString("id")
                 if (channelId.isNotBlank()) {
                     val memberRes = http.restPost(
@@ -477,8 +538,10 @@ class MessagingChannelRepository(
                     Channel(
                         id = channelId,
                         name = name.trim(),
+                        username = cleanUser,
                         description = description.trim(),
-                        isPrivate = isPrivate,
+                        visibility = resolvedVis,
+                        isPrivate = isPrivate || resolvedVis == "private",
                         ownerId = me,
                         membersCount = 1,
                         myRole = ChannelRole.OWNER,
@@ -629,9 +692,12 @@ class MessagingChannelRepository(
 
     suspend fun fetchNotifications(): AppResult<List<AppNotification>> {
         val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
-        val q = "user_id=eq.${SupabaseConfig.encodeQuery(me)}&select=*&order=created_at.desc&limit=60"
+        val q = "recipient_id=eq.${SupabaseConfig.encodeQuery(me)}&select=*&order=created_at.desc&limit=60"
         return when (val res = http.restGetArray("notifications", q)) {
-            is AppResult.Error -> res
+            is AppResult.Error -> {
+                if (SupabaseConfig.isExpectedRlsOrMissing(res.code, res.message)) AppResult.Success(emptyList())
+                else res
+            }
             is AppResult.Success -> {
                 val actorIds = mutableSetOf<String>()
                 val list = mutableListOf<AppNotification>()
@@ -639,12 +705,23 @@ class MessagingChannelRepository(
                     val obj = res.data.getJSONObject(i)
                     val actorId = obj.optNullableString("actor_id", "sender_id")
                     if (!actorId.isNullOrBlank()) actorIds.add(actorId)
+                    val kind = parseNotificationKind(obj.optAnyString("type", "kind"))
+                    val fallbackTitle = when (kind) {
+                        NotificationKind.LIKE -> "Like"
+                        NotificationKind.COMMENT -> "Comment"
+                        NotificationKind.FOLLOW -> "Follower"
+                        NotificationKind.CALL -> "Call"
+                        NotificationKind.VERIFICATION -> "Verification"
+                        NotificationKind.CHANNEL -> "Channel"
+                        NotificationKind.SYSTEM -> "SumerGram"
+                        NotificationKind.MESSAGE -> "Message"
+                    }
                     list.add(
                         AppNotification(
                             id = obj.optAnyString("id"),
-                            kind = parseNotificationKind(obj.optAnyString("type", "kind")),
-                            title = obj.optAnyString("title").ifBlank { "SumerGram" },
-                            body = obj.optAnyString("body", "message", "content"),
+                            kind = kind,
+                            title = obj.optAnyString("title").ifBlank { fallbackTitle },
+                            body = obj.optAnyString("content", "body", "message"),
                             actorId = actorId,
                             referenceId = obj.optNullableString("reference_id", "entity_id"),
                             isRead = obj.optAnyBool("is_read", "read"),
@@ -660,7 +737,7 @@ class MessagingChannelRepository(
 
     suspend fun markAllNotificationsRead() {
         val me = profiles.currentUserId ?: return
-        http.restPatch("notifications", "user_id=eq.${SupabaseConfig.encodeQuery(me)}", JSONObject().put("is_read", true))
+        http.restPatch("notifications", "recipient_id=eq.${SupabaseConfig.encodeQuery(me)}", JSONObject().put("is_read", true))
     }
 
     private fun parseChatMessage(obj: JSONObject): ChatMessage {

@@ -130,10 +130,39 @@ data class Profile(
     val isSuspended: Boolean = false,
     val suspendReason: String? = null,
     val lastSeenAt: String? = null,
+    val authUid: String? = null,
+    val autoCode: String? = null,
+    val firstName: String = "",
+    val lastName: String = "",
+    val isDeveloperFlag: Boolean = false,
+    val verifiedStyle: String? = null,
+    val verifiedColorKey: String? = null,
+    val privacyCalls: PrivacyScope = PrivacyScope.EVERYONE,
+    val createdAt: String = "",
 ) {
     val isDeveloper: Boolean
-        get() = role == UserRole.DEVELOPER
+        get() = isDeveloperFlag || role == UserRole.DEVELOPER
+
+    val resolvedFullName: String
+        get() = composeDisplayName(firstName, lastName, username).ifBlank { displayName.ifBlank { username } }
+
+    fun canReceiveCallFrom(callerIsFollower: Boolean): Boolean = when (privacyCalls) {
+        PrivacyScope.EVERYONE -> true
+        PrivacyScope.FOLLOWERS -> callerIsFollower || isFollowing
+        PrivacyScope.NOBODY -> false
+    }
+
+    companion object {
+        fun composeDisplayName(firstName: String?, lastName: String?, username: String?): String {
+            val full = listOfNotNull(firstName?.trim()?.takeIf { it.isNotEmpty() }, lastName?.trim()?.takeIf { it.isNotEmpty() })
+                .joinToString(" ")
+            return full.ifBlank { username?.trim().orEmpty() }
+        }
+    }
 }
+
+val VERIFIED_BADGE_STYLES = listOf("seal", "check", "developer")
+val VERIFIED_BADGE_COLORS = listOf("blue", "gold", "purple", "emerald", "rose", "silver")
 
 enum class MediaType { TEXT, IMAGE, VIDEO, AUDIO, DOCUMENT }
 
@@ -141,16 +170,23 @@ data class Post(
     val id: String,
     val authorId: String,
     val author: Profile? = null,
+    val ownerUsername: String = "",
+    val caption: String = "",
     val content: String = "",
     val mediaUrl: String? = null,
     val mediaUrls: List<String> = emptyList(),
     val mediaType: MediaType = MediaType.TEXT,
+    val isVideo: Boolean = false,
+    val durationSec: Int = 0,
     val aspectRatio: Float = 0f,
     val likesCount: Int = 0,
     val commentsCount: Int = 0,
+    val viewsCount: Int = 0,
     val isLiked: Boolean = false,
     val isSaved: Boolean = false,
     val isPinned: Boolean = false,
+    val isArchived: Boolean = false,
+    val isSpoiler: Boolean = false,
     val visibility: String = "public",
     val createdAt: String = "",
 ) {
@@ -160,6 +196,9 @@ data class Post(
             !mediaUrl.isNullOrBlank() -> listOf(mediaUrl)
             else -> emptyList()
         }
+
+    val displayText: String
+        get() = content.ifBlank { caption }
 }
 
 data class Comment(
@@ -249,8 +288,10 @@ enum class ChannelRole { OWNER, ADMIN, MODERATOR, MEMBER }
 data class Channel(
     val id: String,
     val name: String,
+    val username: String = "",
     val description: String = "",
     val avatarUrl: String? = null,
+    val visibility: String = "public",
     val isPrivate: Boolean = false,
     val ownerId: String = "",
     val membersCount: Int = 0,
@@ -407,3 +448,50 @@ data class DiagnosticItem(
     val status: DiagnosticStatus,
     val detail: String,
 )
+
+enum class MigrationFileType(val label: String) {
+    SQL_SCHEMA("SQL Schema"),
+    JSON_DATA("JSON Data"),
+    CSV_DATA("CSV Data"),
+    APP_CONFIG("App Config JSON"),
+    UNSUPPORTED("Unsupported");
+
+    companion object {
+        fun classify(fileName: String, contentPreview: String): MigrationFileType {
+            val lower = fileName.lowercase().trim()
+            return when {
+                lower.endsWith(".sql") -> SQL_SCHEMA
+                lower.endsWith(".csv") -> CSV_DATA
+                lower.endsWith(".json") -> {
+                    val trimmed = contentPreview.trim()
+                    if (lower.contains("config") ||
+                        (trimmed.startsWith("{") && (trimmed.contains("maintenance_mode") || trimmed.contains("stories_enabled")))
+                    ) APP_CONFIG else JSON_DATA
+                }
+                else -> UNSUPPORTED
+            }
+        }
+    }
+}
+
+data class MigrationPreview(
+    val fileName: String,
+    val fileType: MigrationFileType,
+    val sizeBytes: Long,
+    val lineCount: Int,
+    val hasDestructiveOps: Boolean,
+    val summary: String,
+    val detectedEntities: List<String> = emptyList(),
+)
+
+data class MigrationReport(
+    val id: String,
+    val fileName: String,
+    val fileType: MigrationFileType,
+    val executed: Boolean,
+    val message: String,
+    val timestampIso: String,
+    val affectedItems: List<String> = emptyList(),
+    val rawJson: String = "",
+)
+

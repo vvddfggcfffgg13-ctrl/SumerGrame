@@ -93,6 +93,7 @@ import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.RichSocialText
 import com.example.ui.components.SGStatusPill
+import com.example.ui.components.SpoilerMediaOverlay
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
 import com.example.ui.theme.bidiLtr
@@ -352,8 +353,11 @@ fun HomeScreen(
                                     .clickable { c.author?.let { commentSheetPost = null; onOpenUserProfile(it) } },
                             ) {
                                 NameWithBadge(
-                                    name = c.author?.displayName ?: "User",
+                                    name = c.author?.resolvedFullName ?: "User",
                                     isVerified = c.author?.isVerified == true,
+                                    verifiedStyle = c.author?.verifiedStyle,
+                                    verifiedColorKey = c.author?.verifiedColorKey,
+                                    isDeveloper = c.author?.isDeveloper == true,
                                     style = MaterialTheme.typography.labelLarge,
                                     badgeSize = 13.dp,
                                 )
@@ -441,7 +445,7 @@ fun HomeScreen(
 
     // Edit Own Post Dialog
     editTargetPost?.let { post ->
-        var editedText by remember(post.id) { mutableStateOf(post.content) }
+        var editedText by remember(post.id) { mutableStateOf(post.displayText) }
         AlertDialog(
             onDismissRequest = { editTargetPost = null },
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
@@ -567,6 +571,7 @@ fun PostFeedCard(
     val context = LocalContext.current
     val shareViaLabel = stringResource(R.string.share_via_label)
     var menuExpanded by remember { mutableStateOf(false) }
+    var spoilerRevealed by remember(post.id) { mutableStateOf(!post.isSpoiler) }
     val likeScale by animateFloatAsState(
         targetValue = if (post.isLiked && !SumerTheme.reduceMotion) 1.18f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
@@ -615,13 +620,16 @@ fun PostFeedCard(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     NameWithBadge(
-                        name = post.author?.displayName ?: "SumerGram User",
+                        name = post.author?.resolvedFullName ?: post.ownerUsername.ifBlank { "SumerGram User" },
                         isVerified = post.author?.isVerified == true,
+                        verifiedStyle = post.author?.verifiedStyle,
+                        verifiedColorKey = post.author?.verifiedColorKey,
+                        isDeveloper = post.author?.isDeveloper == true,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         badgeSize = 15.dp,
                     )
                     Text(
-                        text = bidiLtr("@${post.author?.username ?: "member"}"),
+                        text = bidiLtr("@${post.author?.username?.ifBlank { post.ownerUsername } ?: post.ownerUsername.ifBlank { "member" }}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = glass.textSecondary,
                         maxLines = 1,
@@ -678,70 +686,75 @@ fun PostFeedCard(
         // Media / Carousel
         if (mediaList.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            if (post.mediaType == MediaType.VIDEO) {
-                Media3VideoPlayer(videoUrl = mediaList.first(), aspectRatio = targetRatio)
-            } else if (mediaList.size == 1) {
-                AsyncImage(
-                    model = mediaList.first(),
-                    contentDescription = post.content.ifBlank { "Post image" },
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(targetRatio)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(glass.canvas),
-                )
-            } else {
-                val pagerState = rememberPagerState(pageCount = { mediaList.size })
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalPager(
-                        state = pagerState,
+            SpoilerMediaOverlay(
+                isSpoiler = post.isSpoiler,
+                revealed = spoilerRevealed,
+                onReveal = { spoilerRevealed = true },
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)),
+            ) {
+                if (post.mediaType == MediaType.VIDEO) {
+                    Media3VideoPlayer(videoUrl = mediaList.first(), aspectRatio = targetRatio)
+                } else if (mediaList.size == 1) {
+                    AsyncImage(
+                        model = mediaList.first(),
+                        contentDescription = post.displayText.ifBlank { "Post image" },
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(targetRatio)
-                            .clip(RoundedCornerShape(18.dp)),
-                    ) { page ->
-                        AsyncImage(
-                            model = mediaList[page],
-                            contentDescription = "Post image ${page + 1}",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().background(glass.canvas),
-                        )
-                    }
-                    // Page pill counter
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.56f))
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = "${pagerState.currentPage + 1}/${mediaList.size}",
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            color = Color.White,
-                        )
-                    }
-                    // Dot indicator
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 10.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        repeat(mediaList.size) { idx ->
-                            val selected = pagerState.currentPage == idx
-                            Box(
-                                modifier = Modifier
-                                    .size(if (selected) 7.dp else 5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) Color.White else Color.White.copy(alpha = 0.45f)),
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(glass.canvas),
+                    )
+                } else {
+                    val pagerState = rememberPagerState(pageCount = { mediaList.size })
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(targetRatio)
+                                .clip(RoundedCornerShape(18.dp)),
+                        ) { page ->
+                            AsyncImage(
+                                model = mediaList[page],
+                                contentDescription = "Post image ${page + 1}",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().background(glass.canvas),
                             )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = "${pagerState.currentPage + 1}/${mediaList.size}",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = Color.White,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 10.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            repeat(mediaList.size) { idx ->
+                                val selected = pagerState.currentPage == idx
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (selected) 7.dp else 5.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) Color.White else Color.White.copy(alpha = 0.45f)),
+                                )
+                            }
                         }
                     }
                 }
@@ -749,10 +762,10 @@ fun PostFeedCard(
         }
 
         // Caption with @mentions and #hashtags highlighted
-        if (post.content.isNotBlank()) {
+        if (post.displayText.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             RichSocialText(
-                text = post.content,
+                text = post.displayText,
                 style = MaterialTheme.typography.bodyLarge,
                 color = glass.textPrimary,
             )

@@ -32,6 +32,8 @@ import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -41,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +72,7 @@ import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.RichSocialText
+import com.example.ui.components.SpoilerMediaOverlay
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.components.glassSpecularRim
@@ -90,22 +94,30 @@ fun ExploreScreen(
     onOpenUserProfile: (Profile) -> Unit = {},
     onMessageUser: (Profile) -> Unit,
     onCallUser: (Profile) -> Unit,
+    onVideoCallUser: (Profile) -> Unit = onCallUser,
     onJoinChannel: (Channel) -> Unit,
     onOpenChannel: (Channel) -> Unit,
+    onAutoLoad: () -> Unit = {},
     contentBottomPadding: Dp = 100.dp,
 ) {
     val glass = SumerTheme.glass
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedPost by remember { mutableStateOf<Post?>(null) }
     val tabs = listOf(
-        stringResource(R.string.explore_tab_posts),
         stringResource(R.string.explore_tab_people),
+        stringResource(R.string.explore_tab_posts),
         stringResource(R.string.explore_tab_channels),
     )
     val hashtagSuggestions = remember { listOf("#sumergram", "#design", "#baghdad", "#tech", "#photography") }
 
+    LaunchedEffect(Unit) {
+        if (people.isEmpty() && posts.isEmpty() && channels.isEmpty() && query.isBlank()) {
+            onAutoLoad()
+        }
+    }
+
     val filteredPosts = remember(posts, blockedIds) { posts.filterNot { it.authorId in blockedIds } }
-    val filteredPeople = remember(people, blockedIds) { people.filterNot { it.id in blockedIds } }
+    val filteredPeople = remember(people, blockedIds) { people.filterNot { it.id in blockedIds || it.isSuspended } }
 
     Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         SumerTopHeader(title = stringResource(R.string.nav_explore))
@@ -158,6 +170,67 @@ fun ExploreScreen(
         } else {
             when (selectedTab) {
                 0 -> {
+                    if (filteredPeople.isEmpty()) {
+                        EmptyStateView(Icons.Outlined.Search, stringResource(R.string.explore_empty), "")
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(filteredPeople, key = { it.id }) { person ->
+                                GlassCard(
+                                    onClick = { onOpenUserProfile(person) },
+                                    contentPadding = PaddingValues(12.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        LiquidAvatar(person.avatarUrl, person.resolvedFullName, size = 46.dp, showOnlineDot = person.isOnline)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            NameWithBadge(
+                                                name = person.resolvedFullName,
+                                                isVerified = person.isVerified,
+                                                verifiedStyle = person.verifiedStyle,
+                                                verifiedColorKey = person.verifiedColorKey,
+                                                isDeveloper = person.isDeveloper,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                badgeSize = 14.dp,
+                                            )
+                                            Text(
+                                                text = bidiLtr("@${person.username}"),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = glass.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (person.id != myUserId) {
+                                            IconButton(onClick = { onMessageUser(person) }, modifier = Modifier.size(48.dp)) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.ChatBubbleOutline,
+                                                    contentDescription = stringResource(R.string.profile_message),
+                                                    tint = glass.accent,
+                                                )
+                                            }
+                                            IconButton(onClick = { onCallUser(person) }, modifier = Modifier.size(48.dp)) {
+                                                Icon(Icons.Rounded.Phone, contentDescription = stringResource(R.string.profile_call), tint = glass.online)
+                                            }
+                                            IconButton(onClick = { onVideoCallUser(person) }, modifier = Modifier.size(48.dp)) {
+                                                Icon(Icons.Rounded.Videocam, contentDescription = stringResource(R.string.profile_video_call), tint = glass.accentSecondary)
+                                            }
+                                            GlassPrimaryButton(
+                                                text = if (person.isFollowing) stringResource(R.string.action_following) else stringResource(R.string.action_follow),
+                                                onClick = { onToggleFollow(person) },
+                                                containerColor = if (person.isFollowing) glass.surfaceMuted else glass.accent,
+                                                contentColor = if (person.isFollowing) glass.textPrimary else Color.White,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                1 -> {
                     if (filteredPosts.isEmpty()) {
                         EmptyStateView(
                             icon = Icons.Outlined.Search,
@@ -183,10 +256,16 @@ fun ExploreScreen(
                                         .clickable { selectedPost = post },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (urls.isNotEmpty()) {
+                                    if (post.isSpoiler) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(8.dp)) {
+                                            Icon(Icons.Rounded.VisibilityOff, contentDescription = stringResource(R.string.spoiler_badge_label), tint = glass.textSecondary, modifier = Modifier.size(22.dp))
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(stringResource(R.string.spoiler_badge_label), style = MaterialTheme.typography.labelSmall, color = glass.textSecondary)
+                                        }
+                                    } else if (urls.isNotEmpty()) {
                                         AsyncImage(
                                             model = urls.first(),
-                                            contentDescription = post.content,
+                                            contentDescription = post.displayText,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize(),
                                         )
@@ -207,60 +286,11 @@ fun ExploreScreen(
                                         }
                                     } else {
                                         RichSocialText(
-                                            text = post.content,
+                                            text = post.displayText,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = glass.textPrimary,
                                             modifier = Modifier.padding(10.dp),
                                         )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                1 -> {
-                    if (filteredPeople.isEmpty()) {
-                        EmptyStateView(Icons.Outlined.Search, stringResource(R.string.explore_empty), "")
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(filteredPeople, key = { it.id }) { person ->
-                                GlassCard(
-                                    onClick = { onOpenUserProfile(person) },
-                                    contentPadding = PaddingValues(12.dp),
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        LiquidAvatar(person.avatarUrl, person.displayName, size = 46.dp, showOnlineDot = person.isOnline)
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            NameWithBadge(
-                                                name = person.displayName,
-                                                isVerified = person.isVerified,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                badgeSize = 14.dp,
-                                            )
-                                            Text(bidiLtr("@${person.username}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
-                                        }
-                                        if (person.id != myUserId) {
-                                            IconButton(onClick = { onMessageUser(person) }, modifier = Modifier.size(48.dp)) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.ChatBubbleOutline,
-                                                    contentDescription = stringResource(R.string.profile_message),
-                                                    tint = glass.accent,
-                                                )
-                                            }
-                                            IconButton(onClick = { onCallUser(person) }, modifier = Modifier.size(48.dp)) {
-                                                Icon(Icons.Rounded.Phone, contentDescription = stringResource(R.string.profile_call), tint = glass.online)
-                                            }
-                                            GlassPrimaryButton(
-                                                text = if (person.isFollowing) stringResource(R.string.action_following) else stringResource(R.string.action_follow),
-                                                onClick = { onToggleFollow(person) },
-                                                containerColor = if (person.isFollowing) glass.surfaceMuted else glass.accent,
-                                                contentColor = if (person.isFollowing) glass.textPrimary else Color.White,
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -291,8 +321,12 @@ fun ExploreScreen(
                                                     Icon(Icons.Rounded.Lock, contentDescription = "Private", tint = glass.textSecondary, modifier = Modifier.size(14.dp))
                                                 }
                                             }
+                                            val subtitle = buildString {
+                                                if (channel.username.isNotBlank()) append("@${channel.username} · ")
+                                                append(channel.description.ifBlank { "${channel.membersCount} members" })
+                                            }
                                             Text(
-                                                text = channel.description.ifBlank { "${channel.membersCount} members" },
+                                                text = subtitle,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = glass.textSecondary,
                                                 maxLines = 1,
@@ -316,6 +350,7 @@ fun ExploreScreen(
     }
 
     selectedPost?.let { post ->
+        var modalRevealed by remember(post.id) { mutableStateOf(!post.isSpoiler) }
         ModalBottomSheet(
             onDismissRequest = { selectedPost = null },
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
@@ -337,35 +372,45 @@ fun ExploreScreen(
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LiquidAvatar(post.author?.avatarUrl, post.author?.displayName ?: "S", size = 38.dp)
+                    LiquidAvatar(post.author?.avatarUrl, post.author?.resolvedFullName ?: "S", size = 38.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         NameWithBadge(
-                            name = post.author?.displayName ?: "SumerGram User",
+                            name = post.author?.resolvedFullName ?: post.ownerUsername.ifBlank { "SumerGram User" },
                             isVerified = post.author?.isVerified == true,
+                            verifiedStyle = post.author?.verifiedStyle,
+                            verifiedColorKey = post.author?.verifiedColorKey,
+                            isDeveloper = post.author?.isDeveloper == true,
                             style = MaterialTheme.typography.titleSmall,
                             badgeSize = 14.dp,
                         )
-                        Text(bidiLtr("@${post.author?.username ?: "member"}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+                        Text(bidiLtr("@${post.author?.username ?: post.ownerUsername.ifBlank { "member" }}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
                     }
                 }
                 val previewUrl = post.allMediaUrls.firstOrNull()
                 if (!previewUrl.isNullOrBlank()) {
                     Spacer(Modifier.height(12.dp))
-                    if (post.mediaType == MediaType.VIDEO) {
-                        com.example.media.Media3VideoPlayer(videoUrl = previewUrl, aspectRatio = 4f / 5f)
-                    } else {
-                        AsyncImage(
-                            model = previewUrl,
-                            contentDescription = post.content,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(RoundedCornerShape(16.dp)),
-                        )
+                    SpoilerMediaOverlay(
+                        isSpoiler = post.isSpoiler,
+                        revealed = modalRevealed,
+                        onReveal = { modalRevealed = true },
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)),
+                    ) {
+                        if (post.mediaType == MediaType.VIDEO) {
+                            com.example.media.Media3VideoPlayer(videoUrl = previewUrl, aspectRatio = 4f / 5f)
+                        } else {
+                            AsyncImage(
+                                model = previewUrl,
+                                contentDescription = post.displayText,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(RoundedCornerShape(16.dp)),
+                            )
+                        }
                     }
                 }
-                if (post.content.isNotBlank()) {
+                if (post.displayText.isNotBlank()) {
                     Spacer(Modifier.height(12.dp))
-                    RichSocialText(text = post.content, style = MaterialTheme.typography.bodyLarge, color = glass.textPrimary)
+                    RichSocialText(text = post.displayText, style = MaterialTheme.typography.bodyLarge, color = glass.textPrimary)
                 }
             }
         }

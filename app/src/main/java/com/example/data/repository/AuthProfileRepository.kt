@@ -155,10 +155,11 @@ class AuthProfileRepository(
         val normalizedEmail = email.trim().lowercase()
         val cleanUsername = username.trim().removePrefix("@").lowercase()
         val cleanDisplay = displayName.trim().ifBlank { cleanUsername }
+        val (firstName, lastName) = splitFullName(cleanDisplay)
         val metadata = JSONObject()
             .put("username", cleanUsername)
-            .put("display_name", cleanDisplay)
-            .put("full_name", cleanDisplay)
+            .put("first_name", firstName)
+            .put("last_name", lastName)
         val payload = JSONObject()
             .put("email", normalizedEmail)
             .put("password", password)
@@ -266,17 +267,22 @@ class AuthProfileRepository(
         val existing = getProfile(userId)
         if (existing is AppResult.Success) return
         val cleanUser = username.trim().lowercase().replace(Regex("[^a-z0-9_]"), "").ifBlank { "user" }
+        val (firstName, lastName) = splitFullName(displayName.trim().ifBlank { cleanUser })
         val body = JSONObject()
             .put("id", userId)
+            .put("auth_uid", userId)
             .put("username", cleanUser)
-            .put("display_name", displayName.trim().ifBlank { cleanUser })
+            .put("first_name", firstName)
+            .put("last_name", lastName)
         val res = http.restPost("profiles", body, prefer = "resolution=merge-duplicates,return=representation")
         if (res is AppResult.Error && res.code == 409) {
             val fallbackUser = "${cleanUser.take(18)}_${userId.take(4)}"
             val retryBody = JSONObject()
                 .put("id", userId)
+                .put("auth_uid", userId)
                 .put("username", fallbackUser)
-                .put("display_name", displayName.trim().ifBlank { cleanUser })
+                .put("first_name", firstName)
+                .put("last_name", lastName)
             http.restPost("profiles", retryBody, prefer = "resolution=merge-duplicates,return=representation")
         }
     }
@@ -314,28 +320,36 @@ class AuthProfileRepository(
         return map
     }
 
-    suspend fun searchProfiles(queryText: String, limit: Int = 25): AppResult<List<Profile>> {
+    suspend fun searchProfiles(
+        queryText: String,
+        limit: Int = 50,
+        includeSuspended: Boolean = false,
+    ): AppResult<List<Profile>> {
         val safe = queryText.trim().removePrefix("@").replace(",", "").replace("(", "").replace(")", "")
         val query = if (safe.isBlank()) {
-            "select=*&limit=$limit"
+            "select=*&order=created_at.desc&limit=$limit"
         } else {
             val enc = SupabaseConfig.encodeQuery("*$safe*")
-            "or=(username.ilike.$enc,display_name.ilike.$enc)&select=*&limit=$limit"
+            "or=(username.ilike.$enc,first_name.ilike.$enc,last_name.ilike.$enc)&select=*&order=created_at.desc&limit=$limit"
         }
         return when (val res = http.restGetArray("profiles", query)) {
             is AppResult.Error -> res
             is AppResult.Success -> {
                 val list = mutableListOf<Profile>()
                 for (i in 0 until res.data.length()) {
-                    list.add(parseProfile(res.data.getJSONObject(i)))
+                    val profile = parseProfile(res.data.getJSONObject(i))
+                    if (includeSuspended || !profile.isSuspended) {
+                        list.add(profile)
+                    }
                 }
-                AppResult.Success(list)
+                AppResult.Success(sortDiscoverProfiles(list))
             }
         }
     }
 
     suspend fun updateProfile(
-        displayName: String,
+        firstName: String,
+        lastName: String,
         username: String,
         bio: String,
         avatarUri: Uri? = null,
@@ -361,7 +375,8 @@ class AuthProfileRepository(
         }
 
         val patch = JSONObject()
-            .put("display_name", displayName.trim())
+            .put("first_name", firstName.trim())
+            .put("last_name", lastName.trim())
             .put("username", username.trim().removePrefix("@").lowercase())
             .put("bio", bio.trim())
         avatarUrl?.let { patch.put("avatar_url", it) }
@@ -378,6 +393,26 @@ class AuthProfileRepository(
                 }
                 result
             }
+        }
+    }
+
+    suspend fun updateProfile(
+        displayName: String,
+        username: String,
+        bio: String,
+        avatarUri: Uri? = null,
+        coverUri: Uri? = null,
+    ): AppResult<Profile> {
+        val (first, last) = splitFullName(displayName)
+        return updateProfile(first, last, username, bio, avatarUri, coverUri)
+    }
+
+    suspend fun updatePrivacyCalls(scope: PrivacyScope): AppResult<Unit> {
+        val uid = currentUserId ?: return AppResult.Error("Please sign in first.", 401)
+        val body = JSONObject().put("privacy_calls", scope.wireValue)
+        return when (val r = http.restPatch("profiles", "id=eq.${SupabaseConfig.encodeQuery(uid)}", body)) {
+            is AppResult.Error -> r
+            is AppResult.Success -> AppResult.Success(Unit)
         }
     }
 
@@ -537,12 +572,11 @@ class AuthProfileRepository(
             .put("details", details.trim())
         val res = http.restPost("reports", body)
         if (res is AppResult.Success) return AppResult.Success(Unit)
-        // Graceful fallback if 004_unified_schema has not been applied yet
+        // Graceful fallback aligned with live notifications schema (recipient_id, content)
         val fallback = JSONObject()
-            .put("user_id", me)
+            .put("recipient_id", me)
             .put("type", "report")
-            .put("title", "Report: $targetType")
-            .put("body", "$targetId — ${reason.trim()}")
+            .put("content", "Report ($targetType): $targetId — ${reason.trim()}")
         return when (val r2 = http.restPost("notifications", fallback)) {
             is AppResult.Error -> res as AppResult.Error
             is AppResult.Success -> AppResult.Success(Unit)
@@ -655,25 +689,72 @@ class AuthProfileRepository(
             return s.contains("@") && !s.startsWith("@") && s.substringAfter("@").contains(".")
         }
 
-        fun parseProfile(json: JSONObject): Profile = Profile(
-            id = json.optAnyString("id", "user_id"),
-            username = json.optAnyString("username", "handle").ifBlank { "user" },
-            displayName = json.optAnyString("display_name", "full_name", "name", "username").ifBlank { "SumerGram User" },
-            bio = json.optAnyString("bio", "about"),
-            avatarUrl = json.optNullableString("avatar_url", "photo_url", "profile_image_url"),
-            coverUrl = json.optNullableString("cover_url", "banner_url", "cover_image_url"),
-            isOnline = json.optAnyBool("is_online", "online"),
-            isPrivate = json.optAnyBool("is_private", "private"),
-            followersCount = json.optAnyInt("followers_count"),
-            followingCount = json.optAnyInt("following_count"),
-            postsCount = json.optAnyInt("posts_count"),
-            role = UserRole.fromWire(json.optNullableString("role")),
-            isVerified = json.optAnyBool("is_verified"),
-            verifiedAt = json.optNullableString("verified_at"),
-            isSuspended = json.optAnyBool("is_suspended"),
-            suspendReason = json.optNullableString("suspend_reason"),
-            lastSeenAt = json.optNullableString("last_seen_at"),
-        )
+        fun splitFullName(fullName: String): Pair<String, String> {
+            val cleaned = fullName.trim().replace(Regex("\\s+"), " ")
+            if (cleaned.isBlank()) return "" to ""
+            val spaceIdx = cleaned.indexOf(' ')
+            return if (spaceIdx == -1) cleaned to ""
+            else cleaned.substring(0, spaceIdx) to cleaned.substring(spaceIdx + 1).trim()
+        }
+
+        /**
+         * Sorts discovered accounts strictly:
+         * 1. Developers first
+         * 2. Verified accounts second
+         * 3. Newest (createdAt descending)
+         * 4. Most active (postsCount + followersCount descending)
+         */
+        fun sortDiscoverProfiles(profiles: List<Profile>): List<Profile> =
+            profiles
+                .filterNot { it.isSuspended }
+                .sortedWith(
+                    compareByDescending<Profile> { it.isDeveloper }
+                        .thenByDescending { it.isVerified }
+                        .thenByDescending { it.createdAt }
+                        .thenByDescending { it.postsCount + it.followersCount }
+                )
+
+        fun parseProfile(json: JSONObject): Profile {
+            val username = json.optAnyString("username", "handle").ifBlank { "user" }
+            val firstName = json.optAnyString("first_name")
+            val lastName = json.optAnyString("last_name")
+            val legacyDisplay = json.optAnyString("display_name", "full_name", "name")
+            val resolvedDisplay = Profile.composeDisplayName(firstName, lastName, username)
+                .ifBlank { legacyDisplay }
+                .ifBlank { "SumerGram User" }
+            val isDevFlag = json.optAnyBool("is_developer")
+            val parsedRole = UserRole.fromWire(json.optNullableString("role")).let {
+                if (isDevFlag) UserRole.DEVELOPER else it
+            }
+            return Profile(
+                id = json.optAnyString("id", "user_id"),
+                authUid = json.optNullableString("auth_uid"),
+                autoCode = json.optNullableString("auto_code"),
+                username = username,
+                firstName = firstName,
+                lastName = lastName,
+                displayName = resolvedDisplay,
+                bio = json.optAnyString("bio", "about"),
+                avatarUrl = json.optNullableString("avatar_url", "photo_url", "profile_image_url"),
+                coverUrl = json.optNullableString("cover_url", "banner_url", "cover_image_url"),
+                isOnline = json.optAnyBool("is_online", "online"),
+                isPrivate = json.optAnyBool("is_private", "private"),
+                followersCount = json.optAnyInt("followers_count"),
+                followingCount = json.optAnyInt("following_count"),
+                postsCount = json.optAnyInt("posts_count"),
+                role = parsedRole,
+                isDeveloperFlag = isDevFlag,
+                isVerified = json.optAnyBool("is_verified"),
+                verifiedAt = json.optNullableString("verified_at"),
+                verifiedStyle = json.optNullableString("verified_style"),
+                verifiedColorKey = json.optNullableString("verified_color_key"),
+                isSuspended = json.optAnyBool("is_suspended"),
+                suspendReason = json.optNullableString("suspend_reason"),
+                lastSeenAt = json.optNullableString("last_seen_at"),
+                privacyCalls = PrivacyScope.fromWire(json.optNullableString("privacy_calls")),
+                createdAt = json.optAnyString("created_at"),
+            )
+        }
 
         fun parseVerificationRequest(json: JSONObject): VerificationRequest = VerificationRequest(
             id = json.optAnyString("id"),

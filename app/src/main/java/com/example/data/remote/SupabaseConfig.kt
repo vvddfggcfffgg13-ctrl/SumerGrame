@@ -85,4 +85,20 @@ object SupabaseConfig {
         "livekit-token",
         "voice-call",
     )
+
+    /**
+     * Identifies expected RLS / missing-optional-table responses so normal user screens
+     * fail quietly instead of showing alarming permission or schema banners.
+     */
+    fun isExpectedRlsOrMissing(code: Int?, message: String): Boolean {
+        if (code == 401 || code == 403 || code == 404) return true
+        val lower = message.lowercase()
+        return lower.contains("permission denied") ||
+            lower.contains("row-level security") ||
+            lower.contains("pgrst205") ||
+            lower.contains("42p01") ||
+            lower.contains("does not exist") ||
+            lower.contains("not found")
+    }
 }
+

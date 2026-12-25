@@ -199,6 +199,8 @@
     <string name="privacy_followers">المتابعون</string>
     <string name="privacy_selected">أشخاص محددون</string>
     <string name="privacy_hidden">قائمة الإخفاء</string>
+    <string name="privacy_nobody">أنا فقط</string>
+    <string name="profile_video_call">مكالمة فيديو</string>
     <string name="story_reply_hint">رد على القصة…</string>
     <string name="story_viewers_title">المشاهدون (%1$d)</string>
     <string name="story_viewers_empty">لا توجد مشاهدات بعد.</string>
@@ -320,4 +322,26 @@
     <string name="admin_announcement_hint">شريط إعلان عام</string>
     <string name="admin_maintenance_msg_hint">رسالة الصيانة</string>
     <string name="admin_min_version_hint">أقل إصدار أندرويد</string>
+    <string name="developer_badge_label">مطور</string>
+    <string name="spoiler_badge_label">محتوى حساس</string>
+    <string name="spoiler_tap_to_reveal">اضغط للإظهار</string>
+    <string name="create_spoiler_toggle">تمييز كمحتوى حساس (Spoiler)</string>
+    <string name="create_visibility_label">الخصوصية والظهور</string>
+    <string name="create_channel_username">معرّف القناة (@)</string>
+    <string name="profile_first_name">الاسم الأول</string>
+    <string name="profile_last_name">الاسم الأخير</string>
+    <string name="settings_who_calls">من يمكنه الاتصال بي</string>
+    <string name="call_blocked_privacy">المكالمة محظورة حسب إعدادات خصوصية المستخدم.</string>
+    <string name="admin_badge_style">نمط الشارة</string>
+    <string name="admin_badge_color">لون الشارة</string>
+    <string name="admin_apply_badge">حفظ الشارة</string>
+    <string name="admin_tab_migrations">الهجرات</string>
+    <string name="admin_migration_title">مركز هجرات قاعدة البيانات</string>
+    <string name="admin_migration_subtitle">يتم فحص ملفات SQL وJSON وCSV وتوجيهها حصرياً إلى دالة db-migration-runner السحابية. لا يتم تنفيذ أي SQL على الجهاز.</string>
+    <string name="admin_migration_pick_file">اختيار ملف هجرة</string>
+    <string name="admin_migration_run">إرسال إلى الدالة السحابية</string>
+    <string name="admin_migration_destructive_warn">تحذير: تم رصد أوامر SQL حذف/تعديل خطرة (DROP أو TRUNCATE أو DELETE أو ALTER DROP).</string>
+    <string name="admin_migration_report_title">تقرير الهجرة (JSON)</string>
+    <string name="admin_migration_copy_report">نسخ التقرير</string>
+    <string name="admin_migration_share_report">مشاركة التقرير</string>
 </resources>

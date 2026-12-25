@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -149,6 +150,7 @@ fun AdminDashboardScreen(
     var migrationSize by remember { mutableStateOf(0L) }
     var migrationName by remember { mutableStateOf("") }
     var migrationDryRun by remember { mutableStateOf(true) }
+    var pendingSuspendUser by remember { mutableStateOf<Profile?>(null) }
 
     val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -313,6 +315,7 @@ fun AdminDashboardScreen(
                                         )
                                         Text(bidiLtr("@${user.username} · ${user.role.wireValue}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
                                         if (user.isSuspended) {
+                                            Spacer(Modifier.height(4.dp))
                                             SGStatusPill(stringResource(R.string.user_suspended_badge), color = glass.destructive)
                                         }
                                     }
@@ -324,7 +327,7 @@ fun AdminDashboardScreen(
                                         )
                                     }
                                     if (!user.isDeveloper) {
-                                        IconButton(onClick = { onToggleSuspend(user) }, modifier = Modifier.size(48.dp)) {
+                                        IconButton(onClick = { pendingSuspendUser = user }, modifier = Modifier.size(48.dp)) {
                                             Icon(
                                                 Icons.Rounded.Block,
                                                 contentDescription = "Toggle suspend",
@@ -685,6 +688,44 @@ fun AdminDashboardScreen(
                 }
             }
         }
+    }
+
+    pendingSuspendUser?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingSuspendUser = null },
+            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+            title = {
+                Text(
+                    text = if (target.isSuspended) "فك إيقاف الحساب" else "إيقاف الحساب",
+                    color = glass.textPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = bidiLtr("@${target.username}"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = glass.textSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingSuspendUser = null
+                        onToggleSuspend(target)
+                    },
+                ) {
+                    Text(
+                        text = if (target.isSuspended) "فك الإيقاف" else "إيقاف",
+                        color = if (target.isSuspended) glass.online else glass.destructive,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSuspendUser = null }) {
+                    Text(stringResource(R.string.action_cancel), color = glass.textSecondary)
+                }
+            },
+        )
     }
 }
 

@@ -471,13 +471,15 @@ class SocialViewModel(private val container: AppContainer) : ViewModel() {
         isPrivate: Boolean,
         username: String = "",
         visibility: String = if (isPrivate) "private" else "public",
+        avatarUrl: String? = null,
         onDone: (Boolean, String?) -> Unit,
     ) {
         viewModelScope.launch {
             _isPublishing.value = true
-            when (val res = container.messagingRepo.createChannel(name, description, isPrivate, username, visibility)) {
+            when (val res = container.messagingRepo.createChannel(name, description, isPrivate, username, visibility, avatarUrl)) {
                 is AppResult.Error -> {
                     _isPublishing.value = false
+                    runCatching { android.util.Log.e("SumerGramChannel", "createChannel UI error code=${res.code}: ${res.message}") }
                     onDone(false, res.message)
                 }
                 is AppResult.Success -> {

@@ -656,7 +656,7 @@ fun PostFeedCard(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    containerColor = glass.glassElevated.copy(alpha = 0.96f),
                 ) {
                     if (isOwnPost) {
                         if (onTogglePin != null) {

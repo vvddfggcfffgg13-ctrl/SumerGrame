@@ -62,6 +62,16 @@ class SumerGramRepository(
             is AppResult.Error -> quietIfRls(res, emptyList())
         }
 
+    suspend fun createChannel(request: CreateChannelRequest): AppResult<Channel> =
+        messagingChannels.createChannel(
+            name = request.name,
+            description = request.description,
+            isPrivate = request.resolvedIsPrivate,
+            username = request.cleanUsername.orEmpty(),
+            visibility = request.resolvedVisibility,
+            avatarUrl = request.cleanAvatarUrl,
+        )
+
     suspend fun loadNotifications(): AppResult<List<AppNotification>> =
         when (val res = messagingChannels.fetchNotifications()) {
             is AppResult.Success -> res

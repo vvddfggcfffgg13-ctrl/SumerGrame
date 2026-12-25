@@ -138,7 +138,7 @@ fun UserProfileOverlay(
                             DropdownMenu(
                                 expanded = menuOpen,
                                 onDismissRequest = { menuOpen = false },
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                containerColor = glass.glassElevated.copy(alpha = 0.96f),
                             ) {
                                 DropdownMenuItem(
                                     text = { Text(if (profile.isBlocked) stringResource(R.string.action_unblock) else stringResource(R.string.action_block), color = glass.destructive) },

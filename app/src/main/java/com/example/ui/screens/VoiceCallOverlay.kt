@@ -65,6 +65,7 @@ import com.example.ui.theme.IceCyan
 import com.example.ui.theme.MintOnline
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.RoseDestructive
+import com.example.ui.theme.SumerTheme
 import com.example.ui.theme.bidiLtr
 import com.example.ui.theme.tabular
 import io.livekit.android.room.Room
@@ -86,6 +87,7 @@ fun VoiceCallOverlay(
     onHangUp: () -> Unit,
 ) {
     BackHandler { onHangUp() }
+    val glass = SumerTheme.glass
     val context = LocalContext.current
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         val micOk = results[Manifest.permission.RECORD_AUDIO] == true ||
@@ -264,15 +266,15 @@ fun VoiceCallOverlay(
                         CallActionButton(
                             icon = if (session.isCameraEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
                             label = if (session.isCameraEnabled) stringResource(R.string.call_camera_on) else stringResource(R.string.call_camera_off),
-                            bgColor = if (session.isCameraEnabled) Color(0xFF1C1C1E) else Color.White,
-                            iconTint = if (session.isCameraEnabled) Color.White else Color.Black,
+                            bgColor = if (session.isCameraEnabled) glass.glassElevated.copy(alpha = 0.62f) else Color.White,
+                            iconTint = if (session.isCameraEnabled) Color.White else glass.canvas,
                             onClick = onToggleCamera,
                             testTag = "call_camera_button",
                         )
                         CallActionButton(
                             icon = Icons.Rounded.Cameraswitch,
                             label = stringResource(R.string.call_flip_camera),
-                            bgColor = Color(0xFF1C1C1E),
+                            bgColor = glass.glassElevated.copy(alpha = 0.62f),
                             onClick = onSwitchCamera,
                             testTag = "call_flip_camera_button",
                         )
@@ -286,8 +288,8 @@ fun VoiceCallOverlay(
                     CallActionButton(
                         icon = if (session.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                         label = if (session.isMuted) stringResource(R.string.call_unmute) else stringResource(R.string.call_mute),
-                        bgColor = if (session.isMuted) Color.White else Color(0xFF1C1C1E),
-                        iconTint = if (session.isMuted) Color.Black else Color.White,
+                        bgColor = if (session.isMuted) Color.White else glass.glassElevated.copy(alpha = 0.62f),
+                        iconTint = if (session.isMuted) glass.canvas else Color.White,
                         onClick = onToggleMute,
                         testTag = "call_mute_button",
                     )
@@ -301,7 +303,7 @@ fun VoiceCallOverlay(
                     CallActionButton(
                         icon = Icons.AutoMirrored.Rounded.VolumeUp,
                         label = if (session.isSpeakerOn) stringResource(R.string.call_speaker) else stringResource(R.string.call_earpiece),
-                        bgColor = if (session.isSpeakerOn) ElectricBlue else Color(0xFF1C1C1E),
+                        bgColor = if (session.isSpeakerOn) ElectricBlue else glass.glassElevated.copy(alpha = 0.62f),
                         onClick = onToggleSpeaker,
                         testTag = "call_speaker_button",
                     )
@@ -328,7 +330,7 @@ private fun CallActionButton(
                 .iosPressScale(pressed, 0.92f)
                 .size(64.dp)
                 .clip(CircleShape)
-                .background(if (bgColor == Color(0xFF1C1C1E)) Color(0x8A26262E) else bgColor)
+                .background(bgColor)
                 .border(
                     width = 0.9.dp,
                     brush = Brush.linearGradient(

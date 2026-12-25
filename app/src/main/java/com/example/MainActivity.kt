@@ -854,7 +854,8 @@ private fun SumerGramRoot(
             ) { data ->
                 Snackbar(
                     snackbarData = data,
-                    containerColor = glass.glassElevated,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                    containerColor = glass.glassElevated.copy(alpha = 0.94f),
                     contentColor = glass.textPrimary,
                 )
             }

@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -202,7 +203,15 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(144.dp)
-                                .background(glass.surfaceMuted),
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.linearGradient(
+                                        listOf(
+                                            glass.accent.copy(alpha = if (glass.isDark) 0.24f else 0.14f),
+                                            glass.accentSecondary.copy(alpha = if (glass.isDark) 0.16f else 0.10f),
+                                            glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.55f else 0.65f),
+                                        )
+                                    )
+                                ),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -261,19 +270,43 @@ fun ProfileScreen(
 
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onOpenVerification, modifier = Modifier.testTag("profile_verification_button")) {
-                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = SGColors.VerifiedBlue, modifier = Modifier.size(18.dp))
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(CircleShape)
+                                .background(SGColors.VerifiedBlue.copy(alpha = 0.14f))
+                                .border(0.75.dp, SGColors.VerifiedBlue.copy(alpha = 0.35f), CircleShape)
+                                .clickable(onClick = onOpenVerification)
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .testTag("profile_verification_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = SGColors.VerifiedBlue, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = if (profile?.isVerified == true) stringResource(R.string.verification_verified_label) else stringResource(R.string.verification_request_cta),
+                                style = MaterialTheme.typography.labelMedium,
                                 color = SGColors.VerifiedBlue,
                             )
                         }
                         if (profile?.isDeveloper == true) {
-                            TextButton(onClick = onOpenAdminDashboard) {
-                                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = glass.accent, modifier = Modifier.size(18.dp))
+                            Row(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(CircleShape)
+                                    .background(glass.accent.copy(alpha = 0.14f))
+                                    .border(0.75.dp, glass.accent.copy(alpha = 0.35f), CircleShape)
+                                    .clickable(onClick = onOpenAdminDashboard)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = glass.accent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.admin_open_console), color = glass.accent)
+                                Text(
+                                    text = stringResource(R.string.admin_open_console),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = glass.accent,
+                                )
                             }
                         }
                     }

@@ -90,20 +90,52 @@ data class PostCreateDto(
     }
 }
 
-data class ChannelCreateDto(
+/**
+ * Strict payload for inserting into the live `channels` table.
+ * Sends ONLY: owner_id, name, username (null if blank), description,
+ * avatar_url (null if blank), visibility ("public"|"private"), is_private.
+ */
+data class CreateChannelRequest(
     val ownerId: String,
     val name: String,
-    val username: String,
-    val description: String,
+    val username: String? = null,
+    val description: String = "",
+    val avatarUrl: String? = null,
     val visibility: String = "public",
+    val isPrivate: Boolean = false,
 ) {
+    val cleanUsername: String? = username?.trim()?.removePrefix("@")?.lowercase()?.takeIf { it.isNotBlank() }
+    val cleanAvatarUrl: String? = avatarUrl?.trim()?.takeIf { it.isNotBlank() }
+    val resolvedVisibility: String = if (isPrivate || visibility.equals("private", ignoreCase = true)) "private" else "public"
+    val resolvedIsPrivate: Boolean = resolvedVisibility == "private"
+
     fun toJson(): JSONObject = JSONObject()
         .put("owner_id", ownerId)
         .put("name", name.trim())
-        .put("username", username.trim().trimStart('@').lowercase())
+        .put("username", cleanUsername ?: JSONObject.NULL)
         .put("description", description.trim())
-        .put("visibility", visibility)
-        .put("is_private", visibility == "private")
+        .put("avatar_url", cleanAvatarUrl ?: JSONObject.NULL)
+        .put("visibility", resolvedVisibility)
+        .put("is_private", resolvedIsPrivate)
+}
+
+data class ChannelCreateDto(
+    val ownerId: String,
+    val name: String,
+    val username: String?,
+    val description: String,
+    val avatarUrl: String? = null,
+    val visibility: String = "public",
+) {
+    fun toJson(): JSONObject = CreateChannelRequest(
+        ownerId = ownerId,
+        name = name,
+        username = username,
+        description = description,
+        avatarUrl = avatarUrl,
+        visibility = visibility,
+        isPrivate = visibility.equals("private", ignoreCase = true),
+    ).toJson()
 }
 
 data class MigrationRequestDto(

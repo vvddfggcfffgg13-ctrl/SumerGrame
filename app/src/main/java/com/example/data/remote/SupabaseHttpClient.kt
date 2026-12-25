@@ -480,6 +480,7 @@ class SupabaseHttpClient(
                 if (raw.isBlank()) AppResult.Success(JSONObject())
                 else AppResult.Success(JSONObject(raw))
             } else {
+                runCatching { android.util.Log.e("SupabaseHttp", "HTTP ${resp.code} ${request.method} ${request.url} raw=$raw") }
                 AppResult.Error(extractErrorMessage(raw, resp.code), resp.code)
             }
         }
@@ -496,6 +497,7 @@ class SupabaseHttpClient(
                     else -> AppResult.Success(JSONArray())
                 }
             } else {
+                runCatching { android.util.Log.e("SupabaseHttp", "HTTP ${resp.code} ${request.method} ${request.url} raw=$raw") }
                 AppResult.Error(extractErrorMessage(raw, resp.code), resp.code)
             }
         }
@@ -521,32 +523,33 @@ class SupabaseHttpClient(
                     "validation_failed" -> return "Check your email and password."
                     "user_banned" -> return "This account is suspended."
                 }
-                val pgCode = obj.optString("code").uppercase()
-                when (pgCode) {
-                    "23505" -> return "This record already exists."
-                    "23502" -> return "A required database field is missing."
-                    "42501" -> return "Permission denied by security policy."
-                    "42703", "PGRST204" -> return "Database column mismatch with app query."
-                    "42P01", "PGRST205" -> return "Optional database relation is not available yet (PGRST205)."
-                    "22P02" -> return "Invalid data format."
-                }
+                val pgCode = obj.optString("code").trim()
                 val msg = obj.optString("msg")
                     .ifBlank { obj.optString("message") }
                     .ifBlank { obj.optString("error_description") }
                     .ifBlank { obj.optString("error") }
-                if (msg.isNotBlank()) {
+                    .trim()
+                val details = obj.optString("details").takeIf { it.isNotBlank() && it != "null" }?.trim().orEmpty()
+                val hint = obj.optString("hint").takeIf { it.isNotBlank() && it != "null" }?.trim().orEmpty()
+
+                if (pgCode.isNotBlank() || msg.isNotBlank() || details.isNotBlank() || hint.isNotBlank()) {
                     val lower = msg.lowercase()
-                    return when {
-                        lower.contains("invalid login credentials") -> "Invalid email or password."
-                        lower.contains("email not confirmed") -> "Confirm your email address first."
-                        lower.contains("already registered") -> "Account already exists."
-                        lower.contains("invalid api key") -> "Invalid Supabase API key."
-                        lower.contains("no api key") -> "Supabase API key missing."
-                        lower.contains("row-level security") -> "Permission denied by security policy."
-                        else -> msg
+                    when {
+                        lower.contains("invalid login credentials") -> return "Invalid email or password."
+                        lower.contains("email not confirmed") -> return "Confirm your email address first."
+                        lower.contains("already registered") -> return "Account already exists."
+                        lower.contains("invalid api key") -> return "Invalid Supabase API key."
+                        lower.contains("no api key") -> return "Supabase API key missing."
                     }
+                    return buildList {
+                        if (pgCode.isNotBlank()) add("code=$pgCode")
+                        if (msg.isNotBlank()) add("message=$msg")
+                        if (details.isNotBlank()) add("details=$details")
+                        if (hint.isNotBlank()) add("hint=$hint")
+                    }.joinToString(" | ")
                 }
             }
+            return "HTTP $code | raw=$raw"
         }
         return when (code) {
             401 -> "Session expired or invalid API key."

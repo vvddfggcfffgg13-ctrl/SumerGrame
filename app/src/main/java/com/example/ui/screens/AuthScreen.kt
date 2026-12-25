@@ -367,7 +367,7 @@ fun AuthScreen(
         var resetErr by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.auth_reset_title), color = glass.textPrimary) },
             text = {
                 GlassTextField(

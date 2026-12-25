@@ -77,19 +77,19 @@ fun IOSSearchBar(
     val glass = SumerTheme.glass
     val reduceTransparency = SumerTheme.reduceTransparency
     val containerColor = when {
-        reduceTransparency -> if (glass.isDark) Color(0xFF1F1F24) else Color(0xFFE9E9EE)
-        glass.isDark -> Color(0xC71E1E24)
-        else -> Color(0xD9E5E6EC)
+        reduceTransparency -> glass.surfaceMuted.copy(alpha = 1f)
+        glass.isDark -> glass.glassFill.copy(alpha = 0.78f)
+        else -> glass.glassElevated.copy(alpha = 0.88f)
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CircleShape)
             .background(containerColor)
-            .border(0.6.dp, glassSpecularRim(glass, subtle = true), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp),
+            .border(0.8.dp, glassSpecularRim(glass, subtle = true), CircleShape)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -166,7 +166,7 @@ fun IOSSwitch(
     val padding = 2.dp
 
     val trackColor by animateColorAsState(
-        targetValue = if (checked) activeColor else if (glass.isDark) Color(0xFF39393D) else Color(0xFFE9E9EA),
+        targetValue = if (checked) activeColor else glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.92f else 1f),
         animationSpec = if (reduceMotion) tween(1) else tween(180),
         label = "ios_switch_track",
     )
@@ -270,9 +270,9 @@ fun IOSSettingsGroup(
     val glass = SumerTheme.glass
     val reduceTransparency = SumerTheme.reduceTransparency
     val fill = when {
-        reduceTransparency -> if (glass.isDark) Color(0xFF1C1C1E) else Color.White
-        glass.isDark -> if (elevated) Color(0xD9202026) else Color(0xC718181D)
-        else -> Color(0xF5FFFFFF)
+        reduceTransparency -> (if (elevated) glass.glassElevated else glass.glassFill).copy(alpha = 1f)
+        glass.isDark -> if (elevated) glass.glassElevated.copy(alpha = 0.86f) else glass.glassFill.copy(alpha = 0.76f)
+        else -> glass.glassElevated.copy(alpha = if (elevated) 0.96f else 0.90f)
     }
     Column(
         modifier = modifier

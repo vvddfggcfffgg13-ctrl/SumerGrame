@@ -123,8 +123,11 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.IOSBadgePill
 import com.example.ui.components.IOSComposerPill
+import com.example.ui.components.IOSHairlineDivider
 import com.example.ui.components.IOSSearchBar
+import com.example.ui.components.IOSSettingsGroup
 import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.components.iosMessageBubbleShape
@@ -220,10 +223,16 @@ fun ChatsInboxScreen(
                         onClick = { filterTab = idx },
                         label = { Text(filterLabels[idx], style = MaterialTheme.typography.labelMedium) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = glass.accent.copy(alpha = 0.2f),
+                            selectedContainerColor = glass.accent.copy(alpha = 0.22f),
                             selectedLabelColor = glass.accent,
                             containerColor = glass.glassFill.copy(alpha = 0.72f),
                             labelColor = glass.textSecondary,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = active,
+                            borderColor = glass.glassBorder,
+                            selectedBorderColor = glass.accent.copy(alpha = 0.55f),
                         ),
                         shape = CircleShape,
                     )
@@ -287,83 +296,94 @@ fun ChatsInboxScreen(
                             )
                         }
                     } else {
-                        items(filteredConversations, key = { it.id }) { conv ->
-                            var convMenu by remember { mutableStateOf(false) }
-                            GlassCard(onClick = { onOpenConversation(conv) }, contentPadding = PaddingValues(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    LiquidAvatar(
-                                        imageUrl = conv.peer?.avatarUrl,
-                                        displayName = conv.peer?.displayName ?: "User",
-                                        size = 48.dp,
-                                        showOnlineDot = conv.peer?.isOnline == true,
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            NameWithBadge(
-                                                name = conv.peer?.resolvedFullName ?: "Conversation",
-                                                isVerified = conv.peer?.isVerified == true,
-                                                verifiedStyle = conv.peer?.verifiedStyle,
-                                                verifiedColorKey = conv.peer?.verifiedColorKey,
-                                                isDeveloper = conv.peer?.isDeveloper == true,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                badgeSize = 14.dp,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            if (conv.isPinned) {
-                                                Spacer(Modifier.width(4.dp))
-                                                Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = glass.accent, modifier = Modifier.size(13.dp))
-                                            }
-                                            if (conv.isMuted) {
-                                                Spacer(Modifier.width(4.dp))
-                                                Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = "Muted", tint = glass.textTertiary, modifier = Modifier.size(13.dp))
-                                            }
-                                        }
-                                        Text(
-                                            text = conv.lastMessage.ifBlank { "Tap to chat" },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = glass.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                        item(key = "conversations_group") {
+                            IOSSettingsGroup {
+                                filteredConversations.forEachIndexed { idx, conv ->
+                                    var convMenu by remember(conv.id) { mutableStateOf(false) }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenConversation(conv) }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        LiquidAvatar(
+                                            imageUrl = conv.peer?.avatarUrl,
+                                            displayName = conv.peer?.displayName ?: "User",
+                                            size = 48.dp,
+                                            showOnlineDot = conv.peer?.isOnline == true,
                                         )
-                                    }
-                                    if (conv.unreadCount > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .clip(CircleShape)
-                                                .background(glass.accent),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text("${conv.unreadCount}", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                NameWithBadge(
+                                                    name = conv.peer?.resolvedFullName ?: "Conversation",
+                                                    isVerified = conv.peer?.isVerified == true,
+                                                    verifiedStyle = conv.peer?.verifiedStyle,
+                                                    verifiedColorKey = conv.peer?.verifiedColorKey,
+                                                    isDeveloper = conv.peer?.isDeveloper == true,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    badgeSize = 14.dp,
+                                                    modifier = Modifier.weight(1f, fill = false),
+                                                )
+                                                if (conv.isPinned) {
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = glass.accent, modifier = Modifier.size(13.dp))
+                                                }
+                                                if (conv.isMuted) {
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = "Muted", tint = glass.textTertiary, modifier = Modifier.size(13.dp))
+                                                }
+                                            }
+                                            Text(
+                                                text = conv.lastMessage.ifBlank { "Tap to chat" },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = glass.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (conv.unreadCount > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(glass.accent),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text("${conv.unreadCount}", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                            }
+                                        }
+                                        Box {
+                                            IconButton(onClick = { convMenu = true }, modifier = Modifier.size(48.dp)) {
+                                                Icon(Icons.Outlined.MoreVert, contentDescription = "Conversation actions", tint = glass.textTertiary)
+                                            }
+                                            DropdownMenu(
+                                                expanded = convMenu,
+                                                onDismissRequest = { convMenu = false },
+                                                containerColor = glass.glassElevated.copy(alpha = 0.96f),
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text(if (conv.isPinned) stringResource(R.string.action_unpin) else stringResource(R.string.action_pin)) },
+                                                    onClick = { convMenu = false; onToggleConversationFlag(conv, "pinned") },
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text(if (conv.isArchived) stringResource(R.string.action_unarchive) else stringResource(R.string.action_archive)) },
+                                                    onClick = { convMenu = false; onToggleConversationFlag(conv, "archived") },
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text(if (conv.isMuted) stringResource(R.string.action_unmute) else stringResource(R.string.call_mute)) },
+                                                    onClick = { convMenu = false; onToggleConversationFlag(conv, "muted") },
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text(stringResource(R.string.action_delete), color = glass.destructive) },
+                                                    onClick = { convMenu = false; onDeleteConversation(conv) },
+                                                )
+                                            }
                                         }
                                     }
-                                    Box {
-                                        IconButton(onClick = { convMenu = true }, modifier = Modifier.size(48.dp)) {
-                                            Icon(Icons.Outlined.MoreVert, contentDescription = "Conversation actions", tint = glass.textTertiary)
-                                        }
-                                        DropdownMenu(
-                                            expanded = convMenu,
-                                            onDismissRequest = { convMenu = false },
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text(if (conv.isPinned) stringResource(R.string.action_unpin) else stringResource(R.string.action_pin)) },
-                                                onClick = { convMenu = false; onToggleConversationFlag(conv, "pinned") },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(if (conv.isArchived) stringResource(R.string.action_unarchive) else stringResource(R.string.action_archive)) },
-                                                onClick = { convMenu = false; onToggleConversationFlag(conv, "archived") },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(if (conv.isMuted) stringResource(R.string.action_unmute) else stringResource(R.string.call_mute)) },
-                                                onClick = { convMenu = false; onToggleConversationFlag(conv, "muted") },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.action_delete), color = glass.destructive) },
-                                                onClick = { convMenu = false; onDeleteConversation(conv) },
-                                            )
-                                        }
+                                    if (idx < filteredConversations.lastIndex) {
+                                        IOSHairlineDivider(indented = true)
                                     }
                                 }
                             }
@@ -508,12 +528,12 @@ fun DirectChatScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(glass.canvas)
-            .imePadding(),
-    ) {
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
+        ) {
         SumerTopHeader(
             title = conversation.peer?.displayName ?: "Chat",
             leading = {
@@ -725,7 +745,11 @@ fun DirectChatScreen(
                             }
                         }
 
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+                        ) {
                             // Quick reactions row
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -953,6 +977,7 @@ fun DirectChatScreen(
             }
         }
     }
+    }
 
     if (showEmojiPicker) {
         ModalBottomSheet(
@@ -1047,12 +1072,12 @@ fun ChannelRoomScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(glass.canvas)
-            .imePadding(),
-    ) {
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
+        ) {
         SumerTopHeader(
             title = channel.name,
             leading = {
@@ -1162,24 +1187,40 @@ fun ChannelRoomScreen(
             IconButton(onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Attach media", tint = glass.textSecondary)
             }
-            GlassTextField(
+            IOSComposerPill(
                 value = draft,
                 onValueChange = { draft = it },
-                label = stringResource(R.string.chat_message_hint),
-                modifier = Modifier.weight(1f),
+                placeholder = stringResource(R.string.chat_message_hint),
+                modifier = Modifier.weight(1f).padding(vertical = 2.dp),
             )
-            IconButton(
-                modifier = Modifier.size(48.dp),
-                onClick = {
-                    if (draft.isNotBlank()) {
-                        onSendMessage(draft, null, false)
-                        draft = ""
-                    }
-                },
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clickable {
+                        if (draft.isNotBlank()) {
+                            onSendMessage(draft, null, false)
+                            draft = ""
+                        }
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(R.string.action_send), tint = glass.accent)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (draft.isNotBlank()) glass.accent else glass.surfaceMuted),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = stringResource(R.string.action_send),
+                        tint = if (draft.isNotBlank()) Color.White else glass.textTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
+    }
     }
 
     if (showMembersSheet) {

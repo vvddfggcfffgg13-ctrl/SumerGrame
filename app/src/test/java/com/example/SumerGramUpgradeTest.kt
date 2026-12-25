@@ -150,4 +150,35 @@ class SumerGramUpgradeTest {
         assertEquals(MigrationFileType.JSON_DATA, MigrationFileType.classify("posts.json", "[{\"id\":\"1\"}]"))
         assertEquals(MigrationFileType.UNSUPPORTED, MigrationFileType.classify("archive.zip", "PK"))
     }
+
+    @Test
+    fun createChannelRequest_normalizesNullableFieldsAndVisibility() {
+        val req = com.example.data.repository.CreateChannelRequest(
+            ownerId = "owner-123",
+            name = "  Sumer News  ",
+            username = "   ",
+            description = "Official updates",
+            avatarUrl = "",
+            visibility = "public",
+            isPrivate = true,
+        )
+        assertEquals(null, req.cleanUsername)
+        assertEquals(null, req.cleanAvatarUrl)
+        assertEquals("private", req.resolvedVisibility)
+        assertTrue(req.resolvedIsPrivate)
+
+        val publicReq = com.example.data.repository.CreateChannelRequest(
+            ownerId = "owner-123",
+            name = "Design",
+            username = " @My_Channel ",
+            description = "UI",
+            avatarUrl = "https://example.com/a.png",
+            visibility = "public",
+            isPrivate = false,
+        )
+        assertEquals("my_channel", publicReq.cleanUsername)
+        assertEquals("https://example.com/a.png", publicReq.cleanAvatarUrl)
+        assertEquals("public", publicReq.resolvedVisibility)
+        assertFalse(publicReq.resolvedIsPrivate)
+    }
 }

@@ -185,20 +185,16 @@ fun CreateScreen(
                         testTag = "create_channel_desc",
                     )
                     Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.create_channel_private),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = glass.textPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(
-                            checked = channelPrivate,
-                            onCheckedChange = { channelPrivate = it },
-                            colors = SwitchDefaults.colors(checkedTrackColor = glass.accent),
+                    IOSSettingsGroup {
+                        IOSSettingsRow(
+                            title = stringResource(R.string.create_channel_private),
+                            trailing = {
+                                IOSSwitch(
+                                    checked = channelPrivate,
+                                    onCheckedChange = { channelPrivate = it },
+                                    activeColor = glass.accent,
+                                )
+                            },
                         )
                     }
                     Spacer(Modifier.height(16.dp))
@@ -206,6 +202,7 @@ fun CreateScreen(
                         text = stringResource(R.string.create_channel_cta),
                         enabled = channelName.trim().length >= 2,
                         loading = isPublishing,
+                        shape = CircleShape,
                         onClick = {
                             onCreateChannel(channelName, channelUsername, channelDesc, channelPrivate) { ok, err ->
                                 if (ok) {
@@ -216,7 +213,9 @@ fun CreateScreen(
                                     onShowMessage(channelSuccessMsg)
                                     onSuccessNavigateHome()
                                 } else {
-                                    onShowMessage(err ?: "Failed to create channel.")
+                                    val rawErr = err?.takeIf { it.isNotBlank() } ?: "Channel insert failed (no error returned from Supabase)."
+                                    runCatching { android.util.Log.e("SumerGramChannel", "Snackbar raw error: $rawErr") }
+                                    onShowMessage(rawErr)
                                 }
                             }
                         },
@@ -390,8 +389,16 @@ fun CreateScreen(
                                     onClick = { postVisibility = value },
                                     label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = glass.accent.copy(alpha = 0.2f),
+                                        selectedContainerColor = glass.accent.copy(alpha = 0.22f),
                                         selectedLabelColor = glass.accent,
+                                        containerColor = glass.glassFill.copy(alpha = 0.72f),
+                                        labelColor = glass.textSecondary,
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = active,
+                                        borderColor = glass.glassBorder,
+                                        selectedBorderColor = glass.accent.copy(alpha = 0.55f),
                                     ),
                                     shape = CircleShape,
                                 )

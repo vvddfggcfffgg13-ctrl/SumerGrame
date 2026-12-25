@@ -87,6 +87,7 @@ import com.example.ui.theme.IceCyan
 import com.example.ui.theme.MintOnline
 import com.example.ui.theme.SumerGlassTokens
 import com.example.ui.theme.SumerTheme
+import com.example.ui.theme.VioletStory
 
 /**
  * Hardware-safe iOS 26 Liquid Glass specular rim brush (bright top-left light catch, soft tail).
@@ -225,28 +226,58 @@ fun LiquidGlassBackdrop(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val glass = SumerTheme.glass
-    Box(modifier = modifier.fillMaxSize().background(glass.canvas)) {
-        if (ambientGlow) {
+    val reduceTransparency = SumerTheme.reduceTransparency
+    val baseBrush = remember(glass) {
+        if (glass.isDark) {
+            Brush.verticalGradient(
+                listOf(
+                    glass.canvas,
+                    glass.surfaceMuted.copy(alpha = 0.22f),
+                    glass.canvas,
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    glass.canvas,
+                    glass.accent.copy(alpha = 0.045f),
+                    glass.canvas,
+                )
+            )
+        }
+    }
+    Box(modifier = modifier.fillMaxSize().background(baseBrush)) {
+        if (ambientGlow && !reduceTransparency) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val topAlpha = if (glass.isDark) 0.085f else 0.06f
-                val bottomAlpha = if (glass.isDark) 0.055f else 0.045f
+                val topAlpha = if (glass.isDark) 0.14f else 0.09f
+                val midAlpha = if (glass.isDark) 0.08f else 0.055f
+                val bottomAlpha = if (glass.isDark) 0.10f else 0.07f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(ElectricBlue.copy(alpha = topAlpha), Color.Transparent),
-                        center = Offset(size.width * 0.18f, size.height * 0.08f),
-                        radius = size.minDimension * 0.72f,
+                        colors = listOf(glass.accent.copy(alpha = topAlpha), Color.Transparent),
+                        center = Offset(size.width * 0.16f, size.height * 0.08f),
+                        radius = size.minDimension * 0.85f,
                     ),
-                    radius = size.minDimension * 0.72f,
-                    center = Offset(size.width * 0.18f, size.height * 0.08f),
+                    radius = size.minDimension * 0.85f,
+                    center = Offset(size.width * 0.16f, size.height * 0.08f),
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(IceCyan.copy(alpha = bottomAlpha), Color.Transparent),
-                        center = Offset(size.width * 0.88f, size.height * 0.88f),
-                        radius = size.minDimension * 0.65f,
+                        colors = listOf(glass.accentSecondary.copy(alpha = midAlpha), Color.Transparent),
+                        center = Offset(size.width * 0.86f, size.height * 0.42f),
+                        radius = size.minDimension * 0.68f,
                     ),
-                    radius = size.minDimension * 0.65f,
-                    center = Offset(size.width * 0.88f, size.height * 0.88f),
+                    radius = size.minDimension * 0.68f,
+                    center = Offset(size.width * 0.86f, size.height * 0.42f),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glass.accent.copy(alpha = bottomAlpha), Color.Transparent),
+                        center = Offset(size.width * 0.28f, size.height * 0.90f),
+                        radius = size.minDimension * 0.72f,
+                    ),
+                    radius = size.minDimension * 0.72f,
+                    center = Offset(size.width * 0.28f, size.height * 0.90f),
                 )
             }
         }
@@ -273,15 +304,15 @@ fun GlassCard(
 
     val surfaceBrush = remember(glass, elevated, reduceTransparency) {
         if (reduceTransparency) {
-            val solid = (if (elevated) glass.glassElevated else glass.canvas).copy(alpha = 1f)
+            val solid = (if (elevated) glass.glassElevated else glass.glassFill).copy(alpha = 1f)
             Brush.verticalGradient(listOf(solid, solid))
         } else if (glass.isDark) {
-            val top = if (elevated) Color(0xCC242428) else Color(0xB818181C)
-            val bottom = if (elevated) Color(0xB81A1A1E) else Color(0xA6121215)
+            val top = if (elevated) glass.glassElevated.copy(alpha = 0.86f) else glass.glassFill.copy(alpha = 0.78f)
+            val bottom = if (elevated) glass.glassFill.copy(alpha = 0.78f) else glass.glassFill.copy(alpha = 0.66f)
             Brush.verticalGradient(listOf(top, bottom))
         } else {
-            val top = if (elevated) Color(0xF5FFFFFF) else Color(0xEBFFFFFF)
-            val bottom = if (elevated) Color(0xE8F6F7FB) else Color(0xE0F8F9FC)
+            val top = if (elevated) glass.glassElevated.copy(alpha = 0.96f) else glass.glassFill.copy(alpha = 0.90f)
+            val bottom = if (elevated) glass.canvas.copy(alpha = 0.90f) else glass.canvas.copy(alpha = 0.82f)
             Brush.verticalGradient(listOf(top, bottom))
         }
     }
@@ -324,6 +355,7 @@ fun GlassPrimaryButton(
     icon: ImageVector? = null,
     containerColor: Color = SumerTheme.glass.accent,
     contentColor: Color = Color.White,
+    shape: Shape = CircleShape,
     testTag: String? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -333,7 +365,7 @@ fun GlassPrimaryButton(
         onClick = { if (!loading) onClick() },
         enabled = enabled && !loading,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(16.dp),
+        shape = shape,
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -341,7 +373,7 @@ fun GlassPrimaryButton(
             disabledContainerColor = containerColor.copy(alpha = 0.35f),
             disabledContentColor = contentColor.copy(alpha = 0.65f),
         ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         modifier = modifier
             .iosPressScale(pressed && enabled && !loading, 0.972f)
             .defaultMinSize(minHeight = 50.dp)
@@ -350,9 +382,9 @@ fun GlassPrimaryButton(
                     Modifier.border(
                         width = 0.75.dp,
                         brush = Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)
+                            listOf(Color.White.copy(alpha = 0.32f), Color.Transparent)
                         ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = shape,
                     )
                 } else Modifier
             )
@@ -413,8 +445,8 @@ fun GlassTextField(
             keyboardActions = keyboardActions,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = if (glass.isDark) Color(0xCC18181D) else Color(0xF5FFFFFF),
-                unfocusedContainerColor = if (glass.isDark) Color(0xA6141418) else Color(0xDEFFFFFF),
+                focusedContainerColor = glass.glassElevated.copy(alpha = if (glass.isDark) 0.78f else 0.94f),
+                unfocusedContainerColor = glass.glassFill.copy(alpha = if (glass.isDark) 0.62f else 0.84f),
                 errorContainerColor = glass.glassFill,
                 focusedBorderColor = glass.accent,
                 unfocusedBorderColor = glass.glassBorder,
@@ -454,8 +486,8 @@ fun SumerSegmentedControl(
     testTagPrefix: String? = null,
 ) {
     val glass = SumerTheme.glass
-    val trackColor = if (glass.isDark) Color(0xB8222227) else Color(0xC7E5E5EC)
-    val thumbColor = if (glass.isDark) Color(0xE63B3B42) else Color.White
+    val trackColor = glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.68f else 0.78f)
+    val thumbColor = if (glass.isDark) glass.glassElevated.copy(alpha = 0.96f) else glass.glassElevated.copy(alpha = 1f)
     val haptics = LocalHapticFeedback.current
     val reduceMotion = SumerTheme.reduceMotion
     Row(
@@ -557,7 +589,7 @@ fun LiquidAvatar(
         hasStoryRing && !storySeen -> Modifier
             .border(
                 width = 2.2.dp,
-                brush = Brush.sweepGradient(listOf(ElectricBlue, IceCyan, Color(0xFF5E5CE6), ElectricBlue)),
+                brush = Brush.sweepGradient(listOf(ElectricBlue, IceCyan, VioletStory, ElectricBlue)),
                 shape = CircleShape,
             )
             .padding(3.dp)
@@ -633,12 +665,12 @@ fun GlassBottomNavBar(
     val haptics = LocalHapticFeedback.current
     val capsuleFill = remember(glass, reduceTransparency) {
         if (reduceTransparency) {
-            val solid = if (glass.isDark) Color(0xFF1B1B20) else Color(0xFFF6F7FB)
+            val solid = glass.glassElevated.copy(alpha = 1f)
             Brush.verticalGradient(listOf(solid, solid))
         } else if (glass.isDark) {
-            Brush.verticalGradient(listOf(Color(0xD9202026), Color(0xCC16161B)))
+            Brush.verticalGradient(listOf(glass.glassElevated.copy(alpha = 0.84f), glass.glassFill.copy(alpha = 0.76f)))
         } else {
-            Brush.verticalGradient(listOf(Color(0xEBFDFDFF), Color(0xDDF2F4F9)))
+            Brush.verticalGradient(listOf(glass.glassElevated.copy(alpha = 0.94f), glass.canvas.copy(alpha = 0.86f)))
         }
     }
     Box(
@@ -651,14 +683,14 @@ fun GlassBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (glass.isDark) 18.dp else 14.dp,
-                    shape = RoundedCornerShape(32.dp),
+                    elevation = if (glass.isDark) 20.dp else 14.dp,
+                    shape = CircleShape,
                     ambientColor = Color.Black.copy(alpha = if (glass.isDark) 0.52f else 0.14f),
                     spotColor = Color.Black.copy(alpha = if (glass.isDark) 0.52f else 0.14f),
                 )
-                .clip(RoundedCornerShape(32.dp))
+                .clip(CircleShape)
                 .background(brush = capsuleFill)
-                .border(width = 0.9.dp, brush = glassSpecularRim(glass), shape = RoundedCornerShape(32.dp))
+                .border(width = 1.dp, brush = glassSpecularRim(glass), shape = CircleShape)
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
@@ -787,8 +819,8 @@ fun SumerTopHeader(
     val reduceTransparency = SumerTheme.reduceTransparency
     val headerBg = when {
         reduceTransparency -> glass.canvas.copy(alpha = 1f)
-        glass.isDark -> Color(0xDB121216)
-        else -> Color(0xE8FFFFFF)
+        glass.isDark -> glass.glassElevated.copy(alpha = 0.72f)
+        else -> glass.glassElevated.copy(alpha = 0.86f)
     }
     Column(
         modifier = modifier

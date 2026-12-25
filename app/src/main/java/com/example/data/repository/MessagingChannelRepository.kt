@@ -500,48 +500,53 @@ class MessagingChannelRepository(
         isPrivate: Boolean,
         username: String = "",
         visibility: String = if (isPrivate) "private" else "public",
+        avatarUrl: String? = null,
     ): AppResult<Channel> {
         val me = profiles.currentUserId ?: return AppResult.Error("Please sign in first.", 401)
-        val cleanUser = username.trim().removePrefix("@").lowercase()
-        val resolvedVis = if (isPrivate) "private" else visibility.lowercase().takeIf { it in setOf("public", "private") } ?: "public"
-        val body = JSONObject()
-            .put("name", name.trim())
-            .put("description", description.trim())
-            .put("is_private", isPrivate || resolvedVis == "private")
-            .put("visibility", resolvedVis)
-            .put("owner_id", me)
-        if (cleanUser.isNotBlank()) body.put("username", cleanUser)
-        val res = http.restPost("channels", body)
-        val finalRes = if (res is AppResult.Error && (res.code == 400 || res.message.contains("column", ignoreCase = true))) {
-            val minimal = JSONObject()
-                .put("name", name.trim())
-                .put("description", description.trim())
-                .put("is_private", isPrivate || resolvedVis == "private")
-                .put("owner_id", me)
-            http.restPost("channels", minimal)
-        } else res
-        return when (finalRes) {
-            is AppResult.Error -> finalRes
+        val request = CreateChannelRequest(
+            ownerId = me,
+            name = name,
+            username = username.ifBlank { null },
+            description = description,
+            avatarUrl = avatarUrl,
+            visibility = visibility,
+            isPrivate = isPrivate,
+        )
+        val body = request.toJson()
+        runCatching { android.util.Log.d("SumerGramChannel", "POST channels payload=$body") }
+        return when (val res = http.restPost("channels", body)) {
+            is AppResult.Error -> {
+                runCatching { android.util.Log.e("SumerGramChannel", "POST channels failed HTTP=${res.code} error=${res.message}") }
+                res
+            }
             is AppResult.Success -> {
-                val obj = if (finalRes.data.length() > 0) finalRes.data.getJSONObject(0) else JSONObject()
+                val obj = if (res.data.length() > 0) res.data.getJSONObject(0) else JSONObject()
                 val channelId = obj.optAnyString("id")
                 if (channelId.isNotBlank()) {
-                    val memberRes = http.restPost(
-                        "channel_members",
-                        JSONObject().put("channel_id", channelId).put("user_id", me).put("role", "owner"),
-                    )
-                    if (memberRes is AppResult.Error && memberRes.code != 409) {
-                        return memberRes
+                    val memberBody = JSONObject()
+                        .put("channel_id", channelId)
+                        .put("user_id", me)
+                        .put("role", "owner")
+                    val memberRes = http.restPost("channel_members", memberBody)
+                    if (memberRes is AppResult.Error) {
+                        val isDuplicate = memberRes.code == 409 ||
+                            memberRes.message.contains("23505") ||
+                            memberRes.message.contains("duplicate", ignoreCase = true)
+                        if (!isDuplicate) {
+                            runCatching { android.util.Log.e("SumerGramChannel", "POST channel_members failed HTTP=${memberRes.code} error=${memberRes.message}") }
+                            return memberRes
+                        }
                     }
                 }
                 AppResult.Success(
                     Channel(
                         id = channelId,
-                        name = name.trim(),
-                        username = cleanUser,
-                        description = description.trim(),
-                        visibility = resolvedVis,
-                        isPrivate = isPrivate || resolvedVis == "private",
+                        name = request.name.trim(),
+                        username = request.cleanUsername.orEmpty(),
+                        description = request.description.trim(),
+                        avatarUrl = request.cleanAvatarUrl,
+                        visibility = request.resolvedVisibility,
+                        isPrivate = request.resolvedIsPrivate,
                         ownerId = me,
                         membersCount = 1,
                         myRole = ChannelRole.OWNER,

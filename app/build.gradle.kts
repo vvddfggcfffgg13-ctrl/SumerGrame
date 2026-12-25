@@ -1,4 +1,3 @@
-
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import java.util.Properties
 
@@ -139,6 +138,10 @@ dependencies {
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.retrofit)
+
+  // Haze Liquid Glass UI
+  implementation("dev.chrisbanes.haze:haze:2.3.0")
+  implementation("dev.chrisbanes.haze:haze-glass:2.3.0")
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

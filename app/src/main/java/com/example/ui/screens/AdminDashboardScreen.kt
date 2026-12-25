@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,8 +44,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -87,6 +84,7 @@ import com.example.domain.VerificationStatus
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
+import com.example.ui.components.IOSSwitch
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.NameWithBadge
@@ -135,7 +133,6 @@ fun AdminDashboardScreen(
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
-    // Hard client-side defense-in-depth guard (backend RPCs also enforce developer role).
     if (myProfile?.isDeveloper != true) {
         LaunchedEffect(Unit) { onBack() }
         return
@@ -247,7 +244,6 @@ fun AdminDashboardScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when (activeTab) {
-                    // Stats
                     0 -> {
                         item {
                             GlassCard(elevated = true) {
@@ -286,7 +282,6 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
-                    // Users Management
                     1 -> {
                         item {
                             var userQuery by remember { mutableStateOf("") }
@@ -382,7 +377,6 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
-                    // Verifications Queue
                     2 -> {
                         if (verifications.isEmpty()) {
                             item { Text(stringResource(R.string.admin_empty_queue), color = glass.textSecondary) }
@@ -412,7 +406,14 @@ fun AdminDashboardScreen(
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = { onReviewVerification(req, "approved", "Verified by developer") }) {
+                                        TextButton(onClick = {
+                                            val styled = onReviewVerificationStyled
+                                            if (styled != null) {
+                                                styled(req, "approved", "Verified by developer", "seal", "blue")
+                                            } else {
+                                                onReviewVerification(req, "approved", "Verified by developer")
+                                            }
+                                        }) {
                                             Text(stringResource(R.string.admin_approve), color = glass.online)
                                         }
                                         TextButton(onClick = { onReviewVerification(req, "rejected", "Insufficient proof") }) {
@@ -428,7 +429,6 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
-                    // Reports & Moderation
                     3 -> {
                         if (reports.isEmpty()) {
                             item { Text(stringResource(R.string.admin_empty_queue), color = glass.textSecondary) }
@@ -459,7 +459,6 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
-                    // App Config
                     4 -> {
                         item {
                             var maintenance by remember(appConfig) { mutableStateOf(appConfig.maintenanceMode) }
@@ -502,7 +501,6 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
-                    // Live Diagnostics (developer-only)
                     5 -> {
                         item {
                             GlassCard {
@@ -545,7 +543,6 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
-                    // Database Migration Center (Edge Function only)
                     6 -> {
                         item {
                             GlassCard(elevated = true) {
@@ -561,9 +558,7 @@ fun AdminDashboardScreen(
                                 GlassPrimaryButton(
                                     text = stringResource(R.string.admin_migration_pick_file),
                                     icon = Icons.Rounded.UploadFile,
-                                    onClick = {
-                                        docPicker.launch(arrayOf("*/*"))
-                                    },
+                                    onClick = { docPicker.launch(arrayOf("*/*")) },
                                     modifier = Modifier.fillMaxWidth(),
                                     testTag = "admin_pick_migration_file",
                                 )
@@ -670,7 +665,6 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
-                    // Audit Logs
                     else -> {
                         if (auditLogs.isEmpty()) {
                             item { Text(stringResource(R.string.admin_empty_queue), color = glass.textSecondary) }
@@ -712,10 +706,10 @@ private fun ConfigSwitchRow(label: String, checked: Boolean, onChange: (Boolean)
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = glass.textPrimary, modifier = Modifier.weight(1f))
-        Switch(
+        IOSSwitch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = glass.accent),
+            activeColor = glass.accent,
         )
     }
 }

@@ -15,7 +15,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +72,8 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.domain.CallPhase
 import com.example.domain.CallType
+import com.example.domain.NotificationKind
+import com.example.domain.Post
 import com.example.domain.Profile
 import com.example.domain.Story
 import com.example.ui.components.BiometricLockOverlay
@@ -94,6 +97,7 @@ import com.example.ui.screens.StoryViewerOverlay
 import com.example.ui.screens.UserProfileOverlay
 import com.example.ui.screens.VerificationRequestSheet
 import com.example.ui.screens.VoiceCallOverlay
+import com.example.ui.theme.SGMotion
 import com.example.ui.theme.SumerGramTheme
 import com.example.ui.theme.SumerTheme
 import com.example.ui.viewmodel.AdminViewModel
@@ -101,6 +105,8 @@ import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.MainViewModelFactory
 import com.example.ui.viewmodel.MessagingViewModel
 import com.example.ui.viewmodel.SocialViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private object Routes {
@@ -245,9 +251,11 @@ private fun SumerGramRoot(
     val migrationRunning by adminVm.migrationRunning.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val uiScope = rememberCoroutineScope()
     val appContext = LocalContext.current
     val micDeniedMsg = stringResource(R.string.chat_voice_permission_needed)
     var pendingCall by remember { mutableStateOf<Pair<Profile, CallType>?>(null) }
+    var isRefreshingProfile by remember { mutableStateOf(false) }
 
     val callPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         val pending = pendingCall
@@ -285,7 +293,7 @@ private fun SumerGramRoot(
     var showVerificationSheet by remember { mutableStateOf(false) }
     var showAdminDashboard by remember { mutableStateOf(false) }
     var activeStory by remember { mutableStateOf<Story?>(null) }
-    var pendingCommentPost by remember { mutableStateOf<com.example.domain.Post?>(null) }
+    var pendingCommentPost by remember { mutableStateOf<Post?>(null) }
 
     LaunchedEffect(bannerMessage) {
         bannerMessage?.let { msg ->
@@ -339,13 +347,11 @@ private fun SumerGramRoot(
         return
     }
 
-    // Biometric / Device Credential App Lock Gate
     if (prefs.appLockEnabled && !appUnlocked) {
         BiometricLockOverlay(onUnlocked = mainVm::unlockApp)
         return
     }
 
-    // Maintenance Mode Gate (Developers bypass to fix config)
     if (appConfig.maintenanceMode && myProfile?.isDeveloper != true) {
         LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -396,7 +402,7 @@ private fun SumerGramRoot(
                 AnimatedContent(
                     targetState = currentRoute,
                     transitionSpec = {
-                        com.example.ui.theme.SGMotion.fadeTween<Float>(reduceMotion, 180).let { spec ->
+                        SGMotion.fadeTween<Float>(reduceMotion, 180).let { spec ->
                             fadeIn(spec) togetherWith fadeOut(spec)
                         }
                     },
@@ -526,6 +532,22 @@ private fun SumerGramRoot(
                                 myPosts = myPosts,
                                 savedPosts = savedPosts,
                                 followList = followList,
+                                isRefreshing = isRefreshingProfile,
+                                onRefreshProfile = {
+                                    uiScope.launch {
+                                        isRefreshingProfile = true
+                                        try {
+                                            mainVm.refreshAppConfig()
+                                            myProfile?.id?.let { uid ->
+                                                socialVm.loadProfilePosts(uid)
+                                                socialVm.loadSavedPosts()
+                                            }
+                                            delay(350)
+                                        } finally {
+                                            isRefreshingProfile = false
+                                        }
+                                    }
+                                },
                                 onOpenSettings = { mainVm.refreshCacheSize(); showSettings = true },
                                 onOpenNotifications = { mainVm.refreshNotifications(); showNotifications = true },
                                 onOpenVerification = { mainVm.refreshMyVerifications(); showVerificationSheet = true },
@@ -609,7 +631,6 @@ private fun SumerGramRoot(
                 }
             }
 
-            // Overlays
             activeConversation?.let { conv ->
                 DirectChatScreen(
                     conversation = conv,
@@ -703,8 +724,8 @@ private fun SumerGramRoot(
                     onNotificationClick = { n ->
                         showNotifications = false
                         when (n.kind) {
-                            com.example.domain.NotificationKind.VERIFICATION -> showVerificationSheet = true
-                            com.example.domain.NotificationKind.MESSAGE -> currentRoute = Routes.CHATS
+                            NotificationKind.VERIFICATION -> showVerificationSheet = true
+                            NotificationKind.MESSAGE -> currentRoute = Routes.CHATS
                             else -> n.actor?.let(mainVm::openUserProfile)
                         }
                     },
@@ -854,7 +875,7 @@ private fun SumerGramRoot(
             ) { data ->
                 Snackbar(
                     snackbarData = data,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(22.dp),
                     containerColor = glass.glassElevated.copy(alpha = 0.94f),
                     contentColor = glass.textPrimary,
                 )

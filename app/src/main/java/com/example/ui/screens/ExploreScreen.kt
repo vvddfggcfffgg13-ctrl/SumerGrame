@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,7 +66,7 @@ import com.example.domain.Channel
 import com.example.domain.MediaType
 import com.example.domain.Post
 import com.example.domain.Profile
-import androidx.compose.material.icons.rounded.Public
+import com.example.media.Media3VideoPlayer
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
@@ -75,6 +76,7 @@ import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.RichSocialText
 import com.example.ui.components.SpoilerMediaOverlay
+import com.example.ui.components.SumerGlassSpinner
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.components.glassSpecularRim
@@ -166,7 +168,7 @@ fun ExploreScreen(
 
         if (loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                com.example.ui.components.SumerGlassSpinner(size = 34.dp)
+                SumerGlassSpinner(size = 34.dp)
             }
         } else {
             when (selectedTab) {
@@ -324,7 +326,7 @@ fun ExploreScreen(
                                                 )
                                             }
                                             val subtitle = buildString {
-                                                if (channel.username.isNotBlank()) append("@${channel.username} · ")
+                                                if (channel.username.isNotBlank()) append("${bidiLtr("@${channel.username}")} · ")
                                                 append(channel.description.ifBlank { "${channel.membersCount} members" })
                                             }
                                             Text(
@@ -399,7 +401,7 @@ fun ExploreScreen(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)),
                     ) {
                         if (post.mediaType == MediaType.VIDEO) {
-                            com.example.media.Media3VideoPlayer(videoUrl = previewUrl, aspectRatio = 4f / 5f)
+                            Media3VideoPlayer(videoUrl = previewUrl, aspectRatio = 4f / 5f)
                         } else {
                             AsyncImage(
                                 model = previewUrl,

@@ -129,12 +129,11 @@ fun VoiceCallOverlay(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                            listOf(Color.Black.copy(alpha = 0.58f), Color.Transparent, Color.Black.copy(alpha = 0.76f))
                         )
                     )
             )
         } else {
-            // Atmospheric optical refraction aura
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val accentColor = when (session.phase) {
                     CallPhase.CONNECTED -> MintOnline
@@ -206,7 +205,6 @@ fun VoiceCallOverlay(
 
             Spacer(Modifier.weight(1f))
 
-            // Local camera PiP for video calls
             if (session.isVideoCall && session.isCameraEnabled && localVideoTrack != null) {
                 Box(
                     modifier = Modifier
@@ -266,7 +264,7 @@ fun VoiceCallOverlay(
                         CallActionButton(
                             icon = if (session.isCameraEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
                             label = if (session.isCameraEnabled) stringResource(R.string.call_camera_on) else stringResource(R.string.call_camera_off),
-                            bgColor = if (session.isCameraEnabled) glass.glassElevated.copy(alpha = 0.62f) else Color.White,
+                            bgColor = if (session.isCameraEnabled) glass.glassElevated.copy(alpha = 0.72f) else Color.White,
                             iconTint = if (session.isCameraEnabled) Color.White else glass.canvas,
                             onClick = onToggleCamera,
                             testTag = "call_camera_button",
@@ -274,7 +272,7 @@ fun VoiceCallOverlay(
                         CallActionButton(
                             icon = Icons.Rounded.Cameraswitch,
                             label = stringResource(R.string.call_flip_camera),
-                            bgColor = glass.glassElevated.copy(alpha = 0.62f),
+                            bgColor = glass.glassElevated.copy(alpha = 0.72f),
                             onClick = onSwitchCamera,
                             testTag = "call_flip_camera_button",
                         )
@@ -288,7 +286,7 @@ fun VoiceCallOverlay(
                     CallActionButton(
                         icon = if (session.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                         label = if (session.isMuted) stringResource(R.string.call_unmute) else stringResource(R.string.call_mute),
-                        bgColor = if (session.isMuted) Color.White else glass.glassElevated.copy(alpha = 0.62f),
+                        bgColor = if (session.isMuted) Color.White else glass.glassElevated.copy(alpha = 0.72f),
                         iconTint = if (session.isMuted) glass.canvas else Color.White,
                         onClick = onToggleMute,
                         testTag = "call_mute_button",
@@ -303,7 +301,7 @@ fun VoiceCallOverlay(
                     CallActionButton(
                         icon = Icons.AutoMirrored.Rounded.VolumeUp,
                         label = if (session.isSpeakerOn) stringResource(R.string.call_speaker) else stringResource(R.string.call_earpiece),
-                        bgColor = if (session.isSpeakerOn) ElectricBlue else glass.glassElevated.copy(alpha = 0.62f),
+                        bgColor = if (session.isSpeakerOn) ElectricBlue else glass.glassElevated.copy(alpha = 0.72f),
                         onClick = onToggleSpeaker,
                         testTag = "call_speaker_button",
                     )

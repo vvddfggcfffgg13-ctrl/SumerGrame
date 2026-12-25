@@ -54,18 +54,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.rememberHazeState
 
 enum class TelegramTab(val label: String, val icon: ImageVector) {
@@ -92,11 +91,10 @@ data class ChatMessage(
     val isMine: Boolean,
 )
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun Modifier.sumerGlassSurface(
     hazeState: HazeState,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
     tint: Color = Color.White.copy(alpha = 0.14f),
 ): Modifier {
     val borderBrush = Brush.verticalGradient(
@@ -105,7 +103,7 @@ fun Modifier.sumerGlassSurface(
     return this
         .clip(shape)
         .hazeGlass(
-            state = hazeState,
+            input = HazeInput.Sources(hazeState),
             style = GlassStyle.regular.then {
                 tint(tint)
                 shape(shape)

@@ -96,6 +96,7 @@ import com.example.ui.components.NameWithBadge
 import com.example.ui.components.RichSocialText
 import com.example.ui.components.SGStatusPill
 import com.example.ui.components.SpoilerMediaOverlay
+import com.example.ui.components.SumerGlassSpinner
 import com.example.ui.components.SumerTopHeader
 import com.example.ui.theme.SumerTheme
 import com.example.ui.theme.bidiLtr
@@ -245,7 +246,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Stories Strip
                 item(key = "stories_strip") {
                     StoriesStrip(
                         myProfile = myProfile,
@@ -317,7 +317,6 @@ fun HomeScreen(
         }
     }
 
-    // Comments Sheet
     commentSheetPost?.let { post ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var draft by remember { mutableStateOf("") }
@@ -339,7 +338,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(12.dp))
                 if (commentsLoading) {
                     Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-                        com.example.ui.components.SumerGlassSpinner(size = 30.dp)
+                        SumerGlassSpinner(size = 30.dp)
                     }
                 } else if (comments.isEmpty()) {
                     Text(
@@ -424,7 +423,6 @@ fun HomeScreen(
         }
     }
 
-    // Report Dialog
     reportTargetPost?.let { post ->
         var reason by remember { mutableStateOf("") }
         AlertDialog(
@@ -456,7 +454,6 @@ fun HomeScreen(
         )
     }
 
-    // Edit Own Post Dialog
     editTargetPost?.let { post ->
         var editedText by remember(post.id) { mutableStateOf(post.displayText) }
         AlertDialog(
@@ -613,7 +610,6 @@ fun PostFeedCard(
             }
         }
 
-        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -696,7 +692,6 @@ fun PostFeedCard(
             }
         }
 
-        // Media / Carousel
         if (mediaList.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             SpoilerMediaOverlay(
@@ -774,7 +769,6 @@ fun PostFeedCard(
             }
         }
 
-        // Caption with @mentions and #hashtags highlighted
         if (post.displayText.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             RichSocialText(
@@ -786,7 +780,6 @@ fun PostFeedCard(
 
         Spacer(Modifier.height(8.dp))
 
-        // Action Bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

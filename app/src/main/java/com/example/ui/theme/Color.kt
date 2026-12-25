@@ -46,4 +46,3 @@ val LightTextPrimary = Color(0xFF14161D)
 val LightTextSecondary = Color(0xFF666B78)
 val LightTextTertiary = Color(0xFF8C919E)
 val LightHairline = Color(0x14000000)
-

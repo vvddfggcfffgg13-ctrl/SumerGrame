@@ -12,10 +12,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -173,27 +176,35 @@ fun SumerGramTheme(
     fontScaleMultiplier: Float = 1.0f,
     content: @Composable () -> Unit,
 ) {
-    val darkTheme = when (themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = remember(themeMode, systemDark) {
+        when (themeMode) {
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.SYSTEM -> systemDark
+        }
     }
-    val glassTokens = if (darkTheme) DarkGlassTokens else LightGlassTokens
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val glassTokens = remember(darkTheme) { if (darkTheme) DarkGlassTokens else LightGlassTokens }
+    val colorScheme = remember(darkTheme) { if (darkTheme) DarkColorScheme else LightColorScheme }
+    val typography = remember(isArabic) { sumerTypography(isArabic) }
     val layoutDirection = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
     val view = LocalView.current
-    val baseDensity = androidx.compose.ui.platform.LocalDensity.current
-    val scaledDensity = androidx.compose.ui.unit.Density(
-        density = baseDensity.density,
-        fontScale = (baseDensity.fontScale * fontScaleMultiplier).coerceIn(0.8f, 1.5f),
-    )
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, fontScaleMultiplier) {
+        Density(
+            density = baseDensity.density,
+            fontScale = (baseDensity.fontScale * fontScaleMultiplier).coerceIn(0.8f, 1.5f),
+        )
+    }
 
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
-            val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !darkTheme
-            insetsController.isAppearanceLightNavigationBars = !darkTheme
+            runCatching {
+                val window = (view.context as? Activity)?.window ?: return@runCatching
+                val insetsController = WindowCompat.getInsetsController(window, view)
+                insetsController.isAppearanceLightStatusBars = !darkTheme
+                insetsController.isAppearanceLightNavigationBars = !darkTheme
+            }
         }
     }
 
@@ -202,11 +213,11 @@ fun SumerGramTheme(
         LocalLayoutDirection provides layoutDirection,
         LocalReduceMotion provides reduceMotion,
         LocalReduceTransparency provides reduceTransparency,
-        androidx.compose.ui.platform.LocalDensity provides scaledDensity,
+        LocalDensity provides scaledDensity,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = sumerTypography(isArabic),
+            typography = typography,
             shapes = SumerShapes,
             content = content,
         )

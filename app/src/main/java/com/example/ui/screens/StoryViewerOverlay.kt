@@ -33,12 +33,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,9 +68,11 @@ import com.example.media.Media3VideoPlayer
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.NameWithBadge
+import com.example.ui.components.SGStatusPill
 import com.example.ui.components.SumerGlassSpinner
 import com.example.ui.theme.SumerTheme
 import com.example.ui.theme.bidiLtr
+import com.example.ui.theme.tabular
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,6 +102,7 @@ fun StoryViewerOverlay(
     var videoBuffering by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(false) }
     var showViewersSheet by remember { mutableStateOf(false) }
+    var confirmDeleteStory by remember { mutableStateOf<Story?>(null) }
     var replyText by remember { mutableStateOf("") }
     var lastReactionFlash by remember { mutableStateOf<String?>(null) }
 
@@ -107,16 +112,19 @@ fun StoryViewerOverlay(
     }
     val isOwner = myUserId.isNotBlank() && story.authorId == myUserId
     val durationMs = (story.durationSec.coerceIn(3, 30) * 1000L)
+    val isTypingReply = !isOwner && replyText.isNotBlank()
+    val overlayBlocking = paused || videoBuffering || showViewersSheet || confirmDeleteStory != null || isTypingReply
 
     LaunchedEffect(story.id) {
         progress = 0f
         replyText = ""
         lastReactionFlash = null
+        confirmDeleteStory = null
         if (!isOwner) onStoryViewed(story)
         val stepMs = 80L
         val delta = stepMs.toFloat() / durationMs.toFloat()
         while (progress < 1f) {
-            if (!paused && !videoBuffering && !showViewersSheet) {
+            if (!overlayBlocking) {
                 progress = (progress + delta).coerceAtMost(1f)
             }
             delay(stepMs)
@@ -147,7 +155,7 @@ fun StoryViewerOverlay(
             Media3VideoPlayer(
                 videoUrl = story.mediaUrl,
                 aspectRatio = 9f / 16f,
-                paused = paused || showViewersSheet,
+                paused = overlayBlocking,
                 externalMuted = muted,
                 showMuteButton = false,
                 onBufferingChanged = { videoBuffering = it },
@@ -168,7 +176,11 @@ fun StoryViewerOverlay(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.62f), Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                        listOf(
+                            Color.Black.copy(alpha = 0.66f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.78f),
+                        )
                     )
                 )
         )
@@ -253,6 +265,9 @@ fun StoryViewerOverlay(
                     NameWithBadge(
                         name = story.author?.displayName ?: "SumerGram User",
                         isVerified = story.author?.isVerified == true,
+                        verifiedStyle = story.author?.verifiedStyle,
+                        verifiedColorKey = story.author?.verifiedColorKey,
+                        isDeveloper = story.author?.isDeveloper == true,
                         color = Color.White,
                         style = MaterialTheme.typography.titleSmall,
                         badgeSize = 14.dp,
@@ -260,14 +275,14 @@ fun StoryViewerOverlay(
                     Text(
                         text = bidiLtr("@${story.author?.username ?: "member"}"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = Color.White.copy(alpha = 0.74f),
                     )
                 }
-                if (paused) {
+                if (paused || isTypingReply) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color.Black.copy(alpha = 0.45f))
+                            .background(Color.Black.copy(alpha = 0.48f))
                             .border(0.75.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -288,10 +303,7 @@ fun StoryViewerOverlay(
                 }
                 if (isOwner) {
                     IconButton(
-                        onClick = {
-                            onDeleteStory(story)
-                            if (stories.size <= 1) onDismiss() else if (currentIndex >= stories.lastIndex) currentIndex = (currentIndex - 1).coerceAtLeast(0)
-                        },
+                        onClick = { confirmDeleteStory = story },
                         modifier = Modifier.size(48.dp),
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.action_delete), tint = Color.White)
@@ -305,16 +317,24 @@ fun StoryViewerOverlay(
             Spacer(Modifier.weight(1f))
 
             if (story.caption.isNotBlank()) {
-                Text(
-                    text = story.caption,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .padding(bottom = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black.copy(alpha = 0.36f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = story.caption,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White,
+                    )
+                }
             }
 
             if (isOwner) {
-                // Strictly owner-only Viewers & Reactions pill
+                // Strictly owner-only Viewers & Reactions pill (Telegram-style bottom sheet)
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -331,30 +351,34 @@ fun StoryViewerOverlay(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.story_views_label, story.viewsCount),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.tabular(),
                         color = Color.White,
                     )
                 }
             } else {
                 // Non-owner quick emoji reactions + reply input (never shows viewers list)
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.32f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     quickReactions.forEach { emoji ->
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.35f))
-                                .border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
                                 .clickable {
                                     lastReactionFlash = emoji
                                     onReactToStory(story, emoji)
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(emoji, fontSize = 22.sp)
+                            Text(emoji, fontSize = 21.sp)
                         }
                     }
                 }
@@ -371,15 +395,16 @@ fun StoryViewerOverlay(
                     Spacer(Modifier.width(8.dp))
                     IconButton(
                         onClick = {
-                            if (replyText.isNotBlank()) {
-                                onReplyToStory(story, replyText)
+                            val clean = replyText.trim()
+                            if (clean.isNotEmpty()) {
+                                onReplyToStory(story, clean)
                                 replyText = ""
                             }
                         },
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(glass.accent),
+                            .background(if (replyText.isNotBlank()) glass.accent else Color.White.copy(alpha = 0.22f)),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(R.string.action_send), tint = Color.White)
                     }
@@ -388,8 +413,39 @@ fun StoryViewerOverlay(
         }
     }
 
+    // Confirm delete owner's story
+    confirmDeleteStory?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteStory = null },
+            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+            title = { Text(stringResource(R.string.action_delete), color = glass.textPrimary) },
+            text = { Text(stringResource(R.string.story_delete_confirm), color = glass.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteStory = null
+                    onDeleteStory(target)
+                    if (stories.size <= 1) {
+                        onDismiss()
+                    } else if (currentIndex >= stories.lastIndex) {
+                        currentIndex = (currentIndex - 1).coerceAtLeast(0)
+                    }
+                }) {
+                    Text(stringResource(R.string.action_delete), color = glass.destructive)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteStory = null }) {
+                    Text(stringResource(R.string.action_cancel), color = glass.textSecondary)
+                }
+            },
+        )
+    }
+
     // Strictly owner-only Viewers & Reactions Modal Sheet
     if (showViewersSheet && isOwner) {
+        val reactionsCount = remember(storyViewers) {
+            storyViewers.count { !it.reaction.isNullOrBlank() }
+        }
         ModalBottomSheet(
             onDismissRequest = { showViewersSheet = false },
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
@@ -400,14 +456,23 @@ fun StoryViewerOverlay(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 28.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Visibility, contentDescription = null, tint = glass.accent, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.story_viewers_title, storyViewers.size.coerceAtLeast(story.viewsCount)),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = glass.textPrimary,
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Visibility, contentDescription = null, tint = glass.accent, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.story_viewers_title, storyViewers.size.coerceAtLeast(story.viewsCount)),
+                            style = MaterialTheme.typography.titleLarge.tabular(),
+                            color = glass.textPrimary,
+                        )
+                    }
+                    if (reactionsCount > 0) {
+                        SGStatusPill(text = "$reactionsCount", color = glass.accentSecondary)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 if (storyViewersLoading) {
@@ -444,7 +509,14 @@ fun StoryViewerOverlay(
                                     )
                                 }
                                 if (!viewer.reaction.isNullOrBlank()) {
-                                    Text(viewer.reaction, fontSize = 20.sp)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(glass.surfaceMuted.copy(alpha = 0.7f))
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(viewer.reaction, fontSize = 18.sp)
+                                    }
                                 }
                             }
                         }

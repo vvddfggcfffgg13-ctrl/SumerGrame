@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -63,6 +64,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
@@ -90,8 +92,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -113,15 +117,13 @@ import com.example.domain.MediaType
 import com.example.domain.Profile
 import com.example.media.Media3VideoPlayer
 import com.example.media.VoiceMessagePlayer
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.ui.components.EmojiPickerSheetContent
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateBanner
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.IOSBadgePill
+import com.example.ui.components.IOSChatCapsuleHeader
 import com.example.ui.components.IOSComposerPill
 import com.example.ui.components.IOSHairlineDivider
 import com.example.ui.components.IOSSearchBar
@@ -154,7 +156,7 @@ fun ChatsInboxScreen(
     onToggleConversationFlag: (Conversation, String) -> Unit = { _, _ -> },
     onDeleteConversation: (Conversation) -> Unit = {},
     onCallFromLog: (Profile, CallType) -> Unit = { _, _ -> },
-    contentBottomPadding: Dp = 100.dp,
+    contentBottomPadding: Dp = 104.dp,
 ) {
     val glass = SumerTheme.glass
     var filterTab by remember { mutableIntStateOf(0) } // 0=All, 1=Unread, 2=Channels, 3=Archived
@@ -223,16 +225,16 @@ fun ChatsInboxScreen(
                         onClick = { filterTab = idx },
                         label = { Text(filterLabels[idx], style = MaterialTheme.typography.labelMedium) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = glass.accent.copy(alpha = 0.22f),
-                            selectedLabelColor = glass.accent,
-                            containerColor = glass.glassFill.copy(alpha = 0.72f),
+                            selectedContainerColor = Color(0xFF0A84FF).copy(alpha = 0.22f),
+                            selectedLabelColor = Color(0xFF0A84FF),
+                            containerColor = glass.glassFill.copy(alpha = 0.78f),
                             labelColor = glass.textSecondary,
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = active,
                             borderColor = glass.glassBorder,
-                            selectedBorderColor = glass.accent.copy(alpha = 0.55f),
+                            selectedBorderColor = Color(0xFF0A84FF).copy(alpha = 0.55f),
                         ),
                         shape = CircleShape,
                     )
@@ -328,7 +330,7 @@ fun ChatsInboxScreen(
                                                 )
                                                 if (conv.isPinned) {
                                                     Spacer(Modifier.width(4.dp))
-                                                    Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = glass.accent, modifier = Modifier.size(13.dp))
+                                                    Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = Color(0xFF0A84FF), modifier = Modifier.size(13.dp))
                                                 }
                                                 if (conv.isMuted) {
                                                     Spacer(Modifier.width(4.dp))
@@ -348,7 +350,7 @@ fun ChatsInboxScreen(
                                                 modifier = Modifier
                                                     .size(22.dp)
                                                     .clip(CircleShape)
-                                                    .background(glass.accent),
+                                                    .background(Color(0xFF0A84FF)),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Text("${conv.unreadCount}", style = MaterialTheme.typography.labelSmall, color = Color.White)
@@ -361,7 +363,7 @@ fun ChatsInboxScreen(
                                             DropdownMenu(
                                                 expanded = convMenu,
                                                 onDismissRequest = { convMenu = false },
-                                                containerColor = glass.glassElevated.copy(alpha = 0.96f),
+                                                containerColor = glass.glassElevated.copy(alpha = 0.98f),
                                             ) {
                                                 DropdownMenuItem(
                                                     text = { Text(if (conv.isPinned) stringResource(R.string.action_unpin) else stringResource(R.string.action_pin)) },
@@ -395,7 +397,7 @@ fun ChatsInboxScreen(
     }
 
     if (showCallLogs) {
-        ModalBottomSheet(onDismissRequest = { showCallLogs = false }, containerColor = glass.glassElevated.copy(alpha = 0.97f)) {
+        ModalBottomSheet(onDismissRequest = { showCallLogs = false }, containerColor = glass.glassElevated.copy(alpha = 0.98f)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
                 Text(stringResource(R.string.call_logs_title), style = MaterialTheme.typography.titleLarge, color = glass.textPrimary)
                 Spacer(Modifier.height(10.dp))
@@ -485,6 +487,7 @@ fun DirectChatScreen(
     var showEmojiPicker by remember { mutableStateOf(false) }
     var showMediaStudio by remember { mutableStateOf(false) }
     var showSearchBar by remember { mutableStateOf(false) }
+    var showHeaderMenu by remember { mutableStateOf(false) }
     var inChatQuery by remember { mutableStateOf("") }
     var forwardTarget by remember { mutableStateOf<ChatMessage?>(null) }
     val listState = rememberLazyListState()
@@ -528,461 +531,470 @@ fun DirectChatScreen(
         }
     }
 
-    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+    val opaqueChatBg = if (glass.isDark) Color(0xFF0A0D12) else Color(0xFFF2F2F7)
+
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize().background(opaqueChatBg)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(opaqueChatBg.copy(alpha = 0.92f))
+                .statusBarsPadding()
                 .imePadding(),
         ) {
-        SumerTopHeader(
-            title = conversation.peer?.displayName ?: "Chat",
-            leading = {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = glass.textPrimary)
-                }
-            },
-            actions = {
-                IconButton(onClick = { showSearchBar = !showSearchBar; if (!showSearchBar) inChatQuery = "" }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Outlined.Search, contentDescription = "Search in chat", tint = glass.textPrimary)
-                }
-                conversation.peer?.let { peer ->
-                    IconButton(
-                        onClick = { onStartVoiceCall(peer) },
-                        modifier = Modifier.size(48.dp).testTag("chat_voice_call_button"),
-                    ) {
-                        Icon(Icons.Rounded.Phone, contentDescription = stringResource(R.string.profile_call), tint = glass.online)
-                    }
-                    IconButton(
-                        onClick = { onStartVideoCall(peer) },
-                        modifier = Modifier.size(48.dp).testTag("chat_video_call_button"),
-                    ) {
-                        Icon(Icons.Rounded.Videocam, contentDescription = stringResource(R.string.call_video_label), tint = glass.accent)
-                    }
-                }
-            },
-        )
-
-        if (peerTyping) {
-            Text(
-                text = stringResource(R.string.chat_typing_indicator),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.accentSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-        }
-
-        if (showSearchBar) {
-            Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                IOSSearchBar(
-                    value = inChatQuery,
-                    onValueChange = { inChatQuery = it },
-                    placeholder = stringResource(R.string.chats_search_hint),
-                )
+            val peer = conversation.peer
+            val subtitleText = when {
+                peerTyping -> stringResource(R.string.chat_typing_indicator)
+                peer?.isOnline == true -> "متصل الآن"
+                !peer?.username.isNullOrBlank() -> "@${peer?.username}"
+                else -> "محادثة مباشرة"
             }
-        }
 
-        if (pinnedChatMessage != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(glass.accent.copy(alpha = 0.14f))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.PushPin, contentDescription = null, tint = glass.accent, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "${stringResource(R.string.chat_pinned_label)}: ${pinnedChatMessage.content}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = glass.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+            Box {
+                IOSChatCapsuleHeader(
+                    title = peer?.displayName ?: "Chat",
+                    subtitle = subtitleText,
+                    onBack = onBack,
+                    onCall = { peer?.let(onStartVoiceCall) },
+                    onMore = { showHeaderMenu = true },
+                    avatar = {
+                        LiquidAvatar(
+                            imageUrl = peer?.avatarUrl,
+                            displayName = peer?.displayName ?: "User",
+                            size = 34.dp,
+                            showOnlineDot = peer?.isOnline == true,
+                        )
+                    },
                 )
-            }
-        }
-
-        if (!error.isNullOrBlank()) {
-            Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { ErrorStateBanner(error) }
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(visibleMessages, key = { it.id }) { msg ->
-                val isMine = msg.senderId == myUserId
-                var menuOpen by remember { mutableStateOf(false) }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = if (isMine) Alignment.End else Alignment.Start,
+                DropdownMenu(
+                    expanded = showHeaderMenu,
+                    onDismissRequest = { showHeaderMenu = false },
+                    containerColor = glass.glassElevated.copy(alpha = 0.98f),
                 ) {
-                    Box {
-                        val bubbleShape = iosMessageBubbleShape(isMine = isMine)
-                        Column(
-                            modifier = Modifier
-                                .widthIn(max = 285.dp)
-                                .clip(bubbleShape)
-                                .background(if (isMine) glass.accent else glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.88f else 0.96f))
-                                .border(0.7.dp, if (isMine) Color.White.copy(alpha = 0.16f) else glass.glassBorder, bubbleShape)
-                                .combinedClickable(
-                                    onClick = {},
-                                    onLongClick = { menuOpen = true },
-                                )
-                                .padding(horizontal = 13.dp, vertical = 9.dp),
-                        ) {
-                            if (msg.forwardedFromId != null) {
-                                Text(
-                                    text = stringResource(R.string.chat_forwarded_label),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = (if (isMine) Color.White else glass.accentSecondary).copy(alpha = 0.8f),
-                                )
-                            }
-                            val quoted = msg.replyToId?.let { rid -> messages.firstOrNull { it.id == rid } }
-                            if (quoted != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 6.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background((if (isMine) Color.Black else glass.accent).copy(alpha = 0.16f))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                ) {
+                    if (peer != null) {
+                        DropdownMenuItem(
+                            text = { Text("عرض الملف الشخصي") },
+                            onClick = { showHeaderMenu = false; onOpenPeerProfile(peer) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.call_video_label)) },
+                            onClick = { showHeaderMenu = false; onStartVideoCall(peer) },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("بحث في المحادثة") },
+                        onClick = { showHeaderMenu = false; showSearchBar = !showSearchBar; if (!showSearchBar) inChatQuery = "" },
+                    )
+                }
+            }
+
+            if (showSearchBar) {
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    IOSSearchBar(
+                        value = inChatQuery,
+                        onValueChange = { inChatQuery = it },
+                        placeholder = stringResource(R.string.chats_search_hint),
+                    )
+                }
+            }
+
+            if (pinnedChatMessage != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF0A84FF).copy(alpha = 0.14f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.PushPin, contentDescription = null, tint = Color(0xFF0A84FF), modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${stringResource(R.string.chat_pinned_label)}: ${pinnedChatMessage.content}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = glass.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            if (!error.isNullOrBlank()) {
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { ErrorStateBanner(error) }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(visibleMessages, key = { it.id }) { msg ->
+                    val isMine = msg.senderId == myUserId
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = if (isMine) Alignment.End else Alignment.Start,
+                    ) {
+                        Box {
+                            val bubbleShape = iosMessageBubbleShape(isMine = isMine)
+                            Column(
+                                modifier = Modifier
+                                    .widthIn(max = 285.dp)
+                                    .clip(bubbleShape)
+                                    .background(if (isMine) Color(0xFF0A84FF) else glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.92f else 0.98f))
+                                    .border(0.7.dp, if (isMine) Color.White.copy(alpha = 0.16f) else glass.glassBorder, bubbleShape)
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = { menuOpen = true },
+                                    )
+                                    .padding(horizontal = 13.dp, vertical = 9.dp),
+                            ) {
+                                if (msg.forwardedFromId != null) {
                                     Text(
-                                        text = quoted.content.ifBlank { "Media" },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = (if (isMine) Color.White else glass.textSecondary).copy(alpha = 0.85f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        text = stringResource(R.string.chat_forwarded_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = (if (isMine) Color.White else glass.accentSecondary).copy(alpha = 0.8f),
                                     )
                                 }
-                            }
-                            when {
-                                msg.mediaType == MediaType.AUDIO && !msg.mediaUrl.isNullOrBlank() -> {
-                                    VoiceMessagePlayer(
-                                        audioUrl = msg.mediaUrl,
-                                        durationSec = msg.durationSec.coerceAtLeast(1),
-                                        onLightBubble = isMine,
-                                    )
-                                }
-                                msg.mediaType == MediaType.VIDEO && !msg.mediaUrl.isNullOrBlank() -> {
-                                    Media3VideoPlayer(videoUrl = msg.mediaUrl, aspectRatio = 4f / 3f, autoPlay = false)
-                                }
-                                msg.mediaType == MediaType.IMAGE && !msg.mediaUrl.isNullOrBlank() -> {
-                                    AsyncImage(
-                                        model = msg.mediaUrl,
-                                        contentDescription = "Attachment",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
-                                    )
-                                }
-                                msg.mediaType == MediaType.DOCUMENT && !msg.mediaUrl.isNullOrBlank() -> {
-                                    val docUrl = msg.mediaUrl
-                                    Row(
+                                val quoted = msg.replyToId?.let { rid -> messages.firstOrNull { it.id == rid } }
+                                if (quoted != null) {
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background((if (isMine) Color.Black else glass.accent).copy(alpha = 0.14f))
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .clickable {
-                                                if (docUrl.startsWith("https://", ignoreCase = true)) {
-                                                    runCatching {
-                                                        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(docUrl)).apply {
-                                                            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        }
-                                                        context.startActivity(viewIntent)
-                                                    }
-                                                }
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                            .padding(bottom = 6.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background((if (isMine) Color.Black else Color(0xFF0A84FF)).copy(alpha = 0.16f))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Description,
-                                            contentDescription = stringResource(R.string.document_open_label),
-                                            tint = if (isMine) Color.White else glass.accent,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
                                         Text(
-                                            text = msg.content.ifBlank { stringResource(R.string.document_open_label) },
+                                            text = quoted.content.ifBlank { "Media" },
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = if (isMine) Color.White else glass.textPrimary,
+                                            color = (if (isMine) Color.White else glass.textSecondary).copy(alpha = 0.85f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
-                            }
-                            if (msg.content.isNotBlank() && msg.mediaType != MediaType.AUDIO) {
-                                Text(
-                                    text = if (msg.isDeleted) stringResource(R.string.chat_deleted_label) else msg.content,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isMine) Color.White else glass.textPrimary,
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.align(Alignment.End),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (msg.isPinned) {
-                                    Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(11.dp))
-                                    Spacer(Modifier.width(4.dp))
+                                when {
+                                    msg.mediaType == MediaType.AUDIO && !msg.mediaUrl.isNullOrBlank() -> {
+                                        VoiceMessagePlayer(
+                                            audioUrl = msg.mediaUrl,
+                                            durationSec = msg.durationSec.coerceAtLeast(1),
+                                            onLightBubble = isMine,
+                                        )
+                                    }
+                                    msg.mediaType == MediaType.VIDEO && !msg.mediaUrl.isNullOrBlank() -> {
+                                        Media3VideoPlayer(videoUrl = msg.mediaUrl, aspectRatio = 4f / 3f, autoPlay = false)
+                                    }
+                                    msg.mediaType == MediaType.IMAGE && !msg.mediaUrl.isNullOrBlank() -> {
+                                        AsyncImage(
+                                            model = msg.mediaUrl,
+                                            contentDescription = "Attachment",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
+                                        )
+                                    }
+                                    msg.mediaType == MediaType.DOCUMENT && !msg.mediaUrl.isNullOrBlank() -> {
+                                        val docUrl = msg.mediaUrl
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background((if (isMine) Color.Black else Color(0xFF0A84FF)).copy(alpha = 0.14f))
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .clickable {
+                                                    if (docUrl.startsWith("https://", ignoreCase = true)) {
+                                                        runCatching {
+                                                            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(docUrl)).apply {
+                                                                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            }
+                                                            context.startActivity(viewIntent)
+                                                        }
+                                                    }
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Description,
+                                                contentDescription = stringResource(R.string.document_open_label),
+                                                tint = if (isMine) Color.White else Color(0xFF0A84FF),
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = msg.content.ifBlank { stringResource(R.string.document_open_label) },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (isMine) Color.White else glass.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
                                 }
-                                if (msg.isEdited) {
+                                if (msg.content.isNotBlank() && msg.mediaType != MediaType.AUDIO) {
                                     Text(
-                                        text = stringResource(R.string.chat_edited_label),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = (if (isMine) Color.White else glass.textSecondary).copy(alpha = 0.72f),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                }
-                                if (isMine && msg.isRead) {
-                                    Icon(Icons.Rounded.DoneAll, contentDescription = "Read", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
-                                }
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false },
-                            containerColor = glass.glassElevated.copy(alpha = 0.96f),
-                        ) {
-                            // Quick reactions row
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                listOf("❤️", "😂", "👍", "🔥", "😮").forEach { emoji ->
-                                    Text(
-                                        text = emoji,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                menuOpen = false
-                                                onToggleReaction(msg, emoji)
-                                            }
-                                            .padding(4.dp),
+                                        text = if (msg.isDeleted) stringResource(R.string.chat_deleted_label) else msg.content,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (isMine) Color.White else glass.textPrimary,
                                     )
                                 }
-                            }
-                            DropdownMenuItem(text = { Text(stringResource(R.string.action_reply)) }, onClick = { menuOpen = false; onReply(msg) })
-                            if (msg.content.isNotBlank()) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_copy)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("SumerGram", msg.content))
-                                    },
-                                )
-                            }
-                            if (conversations.size > 1 && msg.content.isNotBlank()) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.action_forward)) }, onClick = { menuOpen = false; forwardTarget = msg })
-                            }
-                            DropdownMenuItem(
-                                text = { Text(if (msg.isPinned) stringResource(R.string.action_unpin) else stringResource(R.string.action_pin)) },
-                                onClick = { menuOpen = false; onTogglePin(msg) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chat_delete_for_me), color = glass.warning) },
-                                onClick = { menuOpen = false; onDeleteForMe(msg) },
-                            )
-                            if (isMine) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.action_edit)) }, onClick = { menuOpen = false; onEdit(msg) })
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_delete_for_everyone), color = glass.destructive) },
-                                    onClick = { menuOpen = false; onDelete(msg) },
-                                )
-                            }
-                        }
-                    }
-
-                    // Reactions strip under bubble
-                    if (msg.reactions.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.padding(top = 3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            msg.reactions.forEach { (emoji, count) ->
-                                val mine = emoji in msg.myReactions
                                 Row(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(if (mine) glass.accent.copy(alpha = 0.22f) else glass.glassFill)
-                                        .border(0.6.dp, if (mine) glass.accent else glass.glassBorder, CircleShape)
-                                        .clickable { onToggleReaction(msg, emoji) }
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    modifier = Modifier.align(Alignment.End),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("$emoji $count", style = MaterialTheme.typography.labelSmall, color = glass.textPrimary)
+                                    if (msg.isPinned) {
+                                        Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(11.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    if (msg.isEdited) {
+                                        Text(
+                                            text = stringResource(R.string.chat_edited_label),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = (if (isMine) Color.White else glass.textSecondary).copy(alpha = 0.72f),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    if (isMine && msg.isRead) {
+                                        Icon(Icons.Rounded.DoneAll, contentDescription = "Read", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                                containerColor = glass.glassElevated.copy(alpha = 0.98f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf("❤️", "😂", "👍", "🔥", "😮").forEach { emoji ->
+                                        Text(
+                                            text = emoji,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    menuOpen = false
+                                                    onToggleReaction(msg, emoji)
+                                                }
+                                                .padding(4.dp),
+                                        )
+                                    }
+                                }
+                                DropdownMenuItem(text = { Text(stringResource(R.string.action_reply)) }, onClick = { menuOpen = false; onReply(msg) })
+                                if (msg.content.isNotBlank()) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.action_copy)) },
+                                        onClick = {
+                                            menuOpen = false
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("SumerGram", msg.content))
+                                        },
+                                    )
+                                }
+                                if (conversations.size > 1 && msg.content.isNotBlank()) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.action_forward)) }, onClick = { menuOpen = false; forwardTarget = msg })
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(if (msg.isPinned) stringResource(R.string.action_unpin) else stringResource(R.string.action_pin)) },
+                                    onClick = { menuOpen = false; onTogglePin(msg) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_delete_for_me), color = glass.warning) },
+                                    onClick = { menuOpen = false; onDeleteForMe(msg) },
+                                )
+                                if (isMine) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.action_edit)) }, onClick = { menuOpen = false; onEdit(msg) })
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.chat_delete_for_everyone), color = glass.destructive) },
+                                        onClick = { menuOpen = false; onDelete(msg) },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (msg.reactions.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.padding(top = 3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                msg.reactions.forEach { (emoji, count) ->
+                                    val mine = emoji in msg.myReactions
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(if (mine) Color(0xFF0A84FF).copy(alpha = 0.22f) else glass.glassFill)
+                                            .border(0.6.dp, if (mine) Color(0xFF0A84FF) else glass.glassBorder, CircleShape)
+                                            .clickable { onToggleReaction(msg, emoji) }
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("$emoji $count", style = MaterialTheme.typography.labelSmall, color = glass.textPrimary)
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Reply / Edit Strip
-        if (replyTarget != null || editTarget != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(glass.glassElevated)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (editTarget != null) "${stringResource(R.string.action_edit)}: ${editTarget.content}"
-                    else "${stringResource(R.string.action_reply)}: ${replyTarget?.content.orEmpty()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = glass.accentSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { onReply(null); onEdit(null); draft = "" }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = glass.textSecondary)
+            if (replyTarget != null || editTarget != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(glass.glassElevated)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (editTarget != null) "${stringResource(R.string.action_edit)}: ${editTarget.content}"
+                        else "${stringResource(R.string.action_reply)}: ${replyTarget?.content.orEmpty()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF0A84FF),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { onReply(null); onEdit(null); draft = "" }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = glass.textSecondary)
+                    }
                 }
             }
-        }
 
-        // Voice recording preview bar before sending
-        if (pendingVoicePreview != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(glass.glassElevated)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onDiscardPendingVoicePreview, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Discard voice note", tint = glass.destructive)
-                }
-                Box(Modifier.weight(1f)) {
-                    VoiceMessagePlayer(
-                        audioUrl = Uri.fromFile(pendingVoicePreview.first).toString(),
-                        durationSec = pendingVoicePreview.second,
-                        onLightBubble = false,
-                    )
-                }
-                IconButton(onClick = onSendPendingVoicePreview, modifier = Modifier.size(48.dp).testTag("chat_voice_confirm_send")) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send voice note", tint = glass.accent)
-                }
-            }
-        } else {
-            Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(glass.hairline))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(glass.glassElevated.copy(alpha = 0.92f))
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (isRecording) {
-                    IconButton(onClick = onCancelVoiceRecord, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Cancel recording", tint = glass.destructive)
+            if (pendingVoicePreview != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(glass.glassElevated)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onDiscardPendingVoicePreview, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Discard voice note", tint = glass.destructive)
                     }
-                    Row(
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(glass.destructive))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.chat_voice_recording,
-                                bidiLtr(String.format(Locale.US, "%d:%02d", recordingSeconds / 60, recordingSeconds % 60)),
-                            ),
-                            style = MaterialTheme.typography.bodyMedium.tabular(),
-                            color = glass.textPrimary,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .width((56.dp * recorderAmplitude).coerceAtLeast(10.dp))
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(glass.accent),
+                    Box(Modifier.weight(1f)) {
+                        VoiceMessagePlayer(
+                            audioUrl = Uri.fromFile(pendingVoicePreview.first).toString(),
+                            durationSec = pendingVoicePreview.second,
+                            onLightBubble = false,
                         )
                     }
-                    IconButton(onClick = onStopRecordingForPreview, modifier = Modifier.size(48.dp).testTag("chat_voice_send_button")) {
-                        Icon(Icons.Rounded.Stop, contentDescription = "Preview voice note", tint = glass.accent)
+                    IconButton(onClick = onSendPendingVoicePreview, modifier = Modifier.size(48.dp).testTag("chat_voice_confirm_send")) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send voice note", tint = Color(0xFF0A84FF))
                     }
-                } else {
-                    val haptics = LocalHapticFeedback.current
-                    IconButton(onClick = { showEmojiPicker = true }, modifier = Modifier.size(48.dp).testTag("chat_emoji_button")) {
-                        Icon(Icons.Outlined.SentimentSatisfied, contentDescription = stringResource(R.string.emoji_picker_title), tint = glass.textSecondary)
-                    }
-                    IconButton(onClick = { showMediaStudio = true }, modifier = Modifier.size(48.dp).testTag("chat_studio_button")) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.studio_title), tint = glass.accent)
-                    }
-                    IconButton(onClick = { docPicker.launch(arrayOf("application/pdf", "text/plain", "*/*")) }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Outlined.AttachFile, contentDescription = "Attach document", tint = glass.textSecondary)
-                    }
-                    IOSComposerPill(
-                        value = draft,
-                        onValueChange = {
-                            draft = it
-                            onTyping(it.isNotBlank())
-                        },
-                        placeholder = stringResource(R.string.chat_message_hint),
-                        modifier = Modifier.weight(1f).padding(vertical = 2.dp),
-                        testTag = "chat_composer_input",
-                    )
-                    if (draft.isBlank()) {
-                        IconButton(
-                            onClick = {
-                                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                                if (granted) onStartVoiceRecord() else audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            },
-                            modifier = Modifier.size(48.dp).testTag("chat_voice_record_button"),
-                        ) {
-                            Icon(Icons.Rounded.Mic, contentDescription = "Record voice note", tint = glass.accent)
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(glass.hairline))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(glass.glassElevated.copy(alpha = 0.96f))
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isRecording) {
+                        IconButton(onClick = onCancelVoiceRecord, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Cancel recording", tint = glass.destructive)
                         }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clickable {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSendOrEditText(draft)
-                                    draft = ""
-                                }
-                                .testTag("chat_send_button"),
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(glass.destructive))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.chat_voice_recording,
+                                    bidiLtr(String.format(Locale.US, "%d:%02d", recordingSeconds / 60, recordingSeconds % 60)),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium.tabular(),
+                                color = glass.textPrimary,
+                            )
+                            Spacer(Modifier.width(10.dp))
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .width((56.dp * recorderAmplitude).coerceAtLeast(10.dp))
+                                    .height(6.dp)
                                     .clip(CircleShape)
-                                    .background(glass.accent),
+                                    .background(Color(0xFF0A84FF)),
+                            )
+                        }
+                        IconButton(onClick = onStopRecordingForPreview, modifier = Modifier.size(48.dp).testTag("chat_voice_send_button")) {
+                            Icon(Icons.Rounded.Stop, contentDescription = "Preview voice note", tint = Color(0xFF0A84FF))
+                        }
+                    } else {
+                        val haptics = LocalHapticFeedback.current
+                        IconButton(onClick = { showEmojiPicker = true }, modifier = Modifier.size(48.dp).testTag("chat_emoji_button")) {
+                            Icon(Icons.Outlined.SentimentSatisfied, contentDescription = stringResource(R.string.emoji_picker_title), tint = glass.textSecondary)
+                        }
+                        IconButton(onClick = { showMediaStudio = true }, modifier = Modifier.size(48.dp).testTag("chat_studio_button")) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.studio_title), tint = Color(0xFF0A84FF))
+                        }
+                        IconButton(onClick = { docPicker.launch(arrayOf("application/pdf", "text/plain", "*/*")) }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Outlined.AttachFile, contentDescription = "Attach document", tint = glass.textSecondary)
+                        }
+                        IOSComposerPill(
+                            value = draft,
+                            onValueChange = {
+                                draft = it
+                                onTyping(it.isNotBlank())
+                            },
+                            placeholder = stringResource(R.string.chat_message_hint),
+                            modifier = Modifier.weight(1f).padding(vertical = 2.dp),
+                            testTag = "chat_composer_input",
+                        )
+                        if (draft.isBlank()) {
+                            IconButton(
+                                onClick = {
+                                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) onStartVoiceRecord() else audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                },
+                                modifier = Modifier.size(48.dp).testTag("chat_voice_record_button"),
+                            ) {
+                                Icon(Icons.Rounded.Mic, contentDescription = "Record voice note", tint = Color(0xFF0A84FF))
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSendOrEditText(draft)
+                                        draft = ""
+                                    }
+                                    .testTag("chat_send_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                                    contentDescription = stringResource(R.string.action_send),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF0A84FF)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                                        contentDescription = stringResource(R.string.action_send),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
     }
 
     if (showEmojiPicker) {
         ModalBottomSheet(
             onDismissRequest = { showEmojiPicker = false },
-            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+            containerColor = glass.glassElevated.copy(alpha = 0.98f),
         ) {
             EmojiPickerSheetContent(
                 recentEmojis = recentEmojis,
@@ -997,7 +1009,7 @@ fun DirectChatScreen(
     forwardTarget?.let { msg ->
         ModalBottomSheet(
             onDismissRequest = { forwardTarget = null },
-            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+            containerColor = glass.glassElevated.copy(alpha = 0.98f),
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                 Text(stringResource(R.string.action_forward), style = MaterialTheme.typography.titleLarge, color = glass.textPrimary)
@@ -1072,159 +1084,162 @@ fun ChannelRoomScreen(
         }
     }
 
-    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+    val opaqueRoomBg = if (glass.isDark) Color(0xFF0A0D12) else Color(0xFFF2F2F7)
+
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize().background(opaqueRoomBg)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(opaqueRoomBg.copy(alpha = 0.92f))
                 .imePadding(),
         ) {
-        SumerTopHeader(
-            title = channel.name,
-            leading = {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = glass.textPrimary)
-                }
-            },
-            actions = {
-                if (canModerate) {
-                    IconButton(onClick = { showInviteDialog = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.PersonAdd, contentDescription = stringResource(R.string.chat_invite_title), tint = glass.accent)
+            SumerTopHeader(
+                title = channel.name,
+                leading = {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = glass.textPrimary)
                     }
-                }
-                IconButton(onClick = { showMembersSheet = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Outlined.Groups, contentDescription = stringResource(R.string.chat_members_title), tint = glass.textPrimary)
-                }
-            },
-        )
-
-        if (!error.isNullOrBlank()) {
-            Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { ErrorStateBanner(error) }
-        }
-
-        if (pinnedMessage != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(glass.accent.copy(alpha = 0.14f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.PushPin, contentDescription = null, tint = glass.accent, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "${stringResource(R.string.chat_pinned_label)}: ${pinnedMessage.content}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = glass.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(messages, key = { it.id }) { msg ->
-                GlassCard(contentPadding = PaddingValues(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LiquidAvatar(msg.sender?.avatarUrl, msg.sender?.displayName ?: "M", size = 32.dp)
-                        Spacer(Modifier.width(8.dp))
-                        NameWithBadge(
-                            name = msg.sender?.resolvedFullName ?: "Member",
-                            isVerified = msg.sender?.isVerified == true,
-                            verifiedStyle = msg.sender?.verifiedStyle,
-                            verifiedColorKey = msg.sender?.verifiedColorKey,
-                            isDeveloper = msg.sender?.isDeveloper == true,
-                            color = glass.accentSecondary,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            badgeSize = 13.dp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (canModerate) {
-                            IconButton(onClick = { onTogglePin(msg) }, modifier = Modifier.size(48.dp)) {
-                                Icon(
-                                    Icons.Rounded.PushPin,
-                                    contentDescription = if (msg.isPinned) stringResource(R.string.action_unpin) else stringResource(R.string.action_pin),
-                                    tint = if (msg.isPinned) glass.accent else glass.textTertiary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                },
+                actions = {
+                    if (canModerate) {
+                        IconButton(onClick = { showInviteDialog = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Rounded.PersonAdd, contentDescription = stringResource(R.string.chat_invite_title), tint = Color(0xFF0A84FF))
                         }
                     }
-                    if (!msg.mediaUrl.isNullOrBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        if (msg.mediaType == MediaType.VIDEO) {
-                            Media3VideoPlayer(videoUrl = msg.mediaUrl, aspectRatio = 16f / 9f, autoPlay = false)
-                        } else {
-                            AsyncImage(
-                                model = msg.mediaUrl,
-                                contentDescription = "Channel media",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
-                            )
-                        }
+                    IconButton(onClick = { showMembersSheet = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.Groups, contentDescription = stringResource(R.string.chat_members_title), tint = glass.textPrimary)
                     }
-                    if (msg.content.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(msg.content, style = MaterialTheme.typography.bodyMedium, color = glass.textPrimary)
-                    }
-                }
-            }
-        }
-
-        Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(glass.hairline))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(glass.glassElevated.copy(alpha = 0.92f))
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Attach media", tint = glass.textSecondary)
-            }
-            IOSComposerPill(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = stringResource(R.string.chat_message_hint),
-                modifier = Modifier.weight(1f).padding(vertical = 2.dp),
+                },
             )
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable {
-                        if (draft.isNotBlank()) {
-                            onSendMessage(draft, null, false)
-                            draft = ""
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
+
+            if (!error.isNullOrBlank()) {
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { ErrorStateBanner(error) }
+            }
+
+            if (pinnedMessage != null) {
+                Row(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(if (draft.isNotBlank()) glass.accent else glass.surfaceMuted),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .background(Color(0xFF0A84FF).copy(alpha = 0.14f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = stringResource(R.string.action_send),
-                        tint = if (draft.isNotBlank()) Color.White else glass.textTertiary,
-                        modifier = Modifier.size(18.dp),
+                    Icon(Icons.Rounded.PushPin, contentDescription = null, tint = Color(0xFF0A84FF), modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${stringResource(R.string.chat_pinned_label)}: ${pinnedMessage.content}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = glass.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(messages, key = { it.id }) { msg ->
+                    GlassCard(contentPadding = PaddingValues(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LiquidAvatar(msg.sender?.avatarUrl, msg.sender?.displayName ?: "M", size = 32.dp)
+                            Spacer(Modifier.width(8.dp))
+                            NameWithBadge(
+                                name = msg.sender?.resolvedFullName ?: "Member",
+                                isVerified = msg.sender?.isVerified == true,
+                                verifiedStyle = msg.sender?.verifiedStyle,
+                                verifiedColorKey = msg.sender?.verifiedColorKey,
+                                isDeveloper = msg.sender?.isDeveloper == true,
+                                color = glass.accentSecondary,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                badgeSize = 13.dp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (canModerate) {
+                                IconButton(onClick = { onTogglePin(msg) }, modifier = Modifier.size(48.dp)) {
+                                    Icon(
+                                        Icons.Rounded.PushPin,
+                                        contentDescription = if (msg.isPinned) stringResource(R.string.action_unpin) else stringResource(R.string.action_pin),
+                                        tint = if (msg.isPinned) Color(0xFF0A84FF) else glass.textTertiary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (!msg.mediaUrl.isNullOrBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            if (msg.mediaType == MediaType.VIDEO) {
+                                Media3VideoPlayer(videoUrl = msg.mediaUrl, aspectRatio = 16f / 9f, autoPlay = false)
+                            } else {
+                                AsyncImage(
+                                    model = msg.mediaUrl,
+                                    contentDescription = "Channel media",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
+                                )
+                            }
+                        }
+                        if (msg.content.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(msg.content, style = MaterialTheme.typography.bodyMedium, color = glass.textPrimary)
+                        }
+                    }
+                }
+            }
+
+            Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(glass.hairline))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(glass.glassElevated.copy(alpha = 0.96f))
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Attach media", tint = glass.textSecondary)
+                }
+                IOSComposerPill(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = stringResource(R.string.chat_message_hint),
+                    modifier = Modifier.weight(1f).padding(vertical = 2.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable {
+                            if (draft.isNotBlank()) {
+                                onSendMessage(draft, null, false)
+                                draft = ""
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (draft.isNotBlank()) Color(0xFF0A84FF) else glass.surfaceMuted),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = stringResource(R.string.action_send),
+                            tint = if (draft.isNotBlank()) Color.White else glass.textTertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
         }
-    }
     }
 
     if (showMembersSheet) {
-        ModalBottomSheet(onDismissRequest = { showMembersSheet = false }, containerColor = glass.glassElevated.copy(alpha = 0.96f)) {
+        ModalBottomSheet(onDismissRequest = { showMembersSheet = false }, containerColor = glass.glassElevated.copy(alpha = 0.98f)) {
             Column(Modifier.padding(16.dp)) {
                 Text(stringResource(R.string.chat_members_title), style = MaterialTheme.typography.titleLarge, color = glass.textPrimary)
                 Spacer(Modifier.height(10.dp))
@@ -1254,7 +1269,7 @@ fun ChannelRoomScreen(
                                     else -> ChannelRole.MEMBER
                                 }
                                 onUpdateRole(member, next)
-                            }) { Text("Role", color = glass.accent) }
+                            }) { Text("Role", color = Color(0xFF0A84FF)) }
                         }
                     }
                 }
@@ -1284,7 +1299,7 @@ fun ChannelRoomScreen(
         var feedback by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showInviteDialog = false },
-            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+            containerColor = glass.glassElevated.copy(alpha = 0.98f),
             title = { Text(stringResource(R.string.chat_invite_title), color = glass.textPrimary) },
             text = {
                 Column {
@@ -1295,7 +1310,7 @@ fun ChannelRoomScreen(
             confirmButton = {
                 TextButton(onClick = {
                     onInviteMember(username) { ok, err -> if (ok) showInviteDialog = false else feedback = err }
-                }) { Text(stringResource(R.string.action_send), color = glass.accent) }
+                }) { Text(stringResource(R.string.action_send), color = Color(0xFF0A84FF)) }
             },
             dismissButton = {
                 TextButton(onClick = { showInviteDialog = false }) { Text(stringResource(R.string.action_cancel), color = glass.textSecondary) }

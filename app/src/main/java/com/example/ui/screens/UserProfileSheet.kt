@@ -4,7 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,9 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -73,12 +74,13 @@ import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.SGStatusPill
 import com.example.ui.components.SumerTopHeader
+import com.example.ui.components.glassSpecularRim
 import com.example.ui.theme.SumerTheme
 import com.example.ui.theme.bidiLtr
 import com.example.ui.theme.tabular
 
 /**
- * Full-screen other-user profile viewer in iOS 26 Liquid Glass style.
+ * Full-screen other-user profile viewer in iOS Liquid Glass style.
  * Supports follow/unfollow, DM, voice/video calls, block/unblock, report, share, and viewing posts.
  */
 @Composable
@@ -141,7 +143,12 @@ fun UserProfileOverlay(
                                 containerColor = glass.glassElevated.copy(alpha = 0.96f),
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text(if (profile.isBlocked) stringResource(R.string.action_unblock) else stringResource(R.string.action_block), color = glass.destructive) },
+                                    text = {
+                                        Text(
+                                            if (profile.isBlocked) stringResource(R.string.action_unblock) else stringResource(R.string.action_block),
+                                            color = glass.destructive,
+                                        )
+                                    },
                                     leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null, tint = glass.destructive) },
                                     onClick = { menuOpen = false; onToggleBlock(profile.id) },
                                 )
@@ -167,14 +174,28 @@ fun UserProfileOverlay(
                                 model = profile.coverUrl,
                                 contentDescription = "Cover image",
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().height(152.dp),
+                                modifier = Modifier.fillMaxWidth().height(156.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(156.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, glass.canvas.copy(alpha = 0.55f))
+                                        )
+                                    )
                             )
                         } else {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(142.dp)
-                                    .background(glass.surfaceMuted),
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(glass.accent.copy(alpha = 0.22f), glass.surfaceMuted)
+                                        )
+                                    ),
                             )
                         }
                         Box(
@@ -182,9 +203,15 @@ fun UserProfileOverlay(
                                 .padding(start = 18.dp, top = 104.dp)
                                 .clip(CircleShape)
                                 .background(glass.canvas)
+                                .border(1.2.dp, glassSpecularRim(glass), CircleShape)
                                 .padding(4.dp),
                         ) {
-                            LiquidAvatar(profile.avatarUrl, profile.resolvedFullName, size = 84.dp, showOnlineDot = profile.isOnline)
+                            LiquidAvatar(
+                                imageUrl = profile.avatarUrl,
+                                displayName = profile.resolvedFullName,
+                                size = 84.dp,
+                                showOnlineDot = profile.isOnline,
+                            )
                         }
                     }
 
@@ -218,7 +245,10 @@ fun UserProfileOverlay(
 
                         Spacer(Modifier.height(14.dp))
 
-                        GlassCard(contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp)) {
+                        GlassCard(
+                            shape = RoundedCornerShape(22.dp),
+                            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp),
+                        ) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                 ProfileMetric(stringResource(R.string.profile_posts), posts.size.coerceAtLeast(profile.postsCount))
                                 ProfileMetric(stringResource(R.string.profile_followers), profile.followersCount)
@@ -236,17 +266,21 @@ fun UserProfileOverlay(
                                 GlassPrimaryButton(
                                     text = if (profile.isFollowing) stringResource(R.string.action_following) else stringResource(R.string.action_follow),
                                     onClick = onToggleFollow,
+                                    shape = CircleShape,
                                     containerColor = if (profile.isFollowing) glass.surfaceMuted else glass.accent,
                                     contentColor = if (profile.isFollowing) glass.textPrimary else Color.White,
                                     modifier = Modifier.weight(1f),
+                                    testTag = "user_profile_follow",
                                 )
                                 GlassPrimaryButton(
                                     text = stringResource(R.string.profile_message),
                                     icon = Icons.Outlined.ChatBubbleOutline,
                                     onClick = { onMessage(profile) },
+                                    shape = CircleShape,
                                     containerColor = glass.glassFill,
                                     contentColor = glass.textPrimary,
                                     modifier = Modifier.weight(1f),
+                                    testTag = "user_profile_message",
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
@@ -258,6 +292,7 @@ fun UserProfileOverlay(
                                     text = stringResource(R.string.profile_call),
                                     icon = Icons.Rounded.Phone,
                                     onClick = { onVoiceCall(profile) },
+                                    shape = CircleShape,
                                     containerColor = glass.online.copy(alpha = 0.2f),
                                     contentColor = glass.online,
                                     modifier = Modifier.weight(1f),
@@ -266,6 +301,7 @@ fun UserProfileOverlay(
                                     text = stringResource(R.string.call_video_label),
                                     icon = Icons.Rounded.Videocam,
                                     onClick = { onVideoCall(profile) },
+                                    shape = CircleShape,
                                     containerColor = glass.accent.copy(alpha = 0.18f),
                                     contentColor = glass.accent,
                                     modifier = Modifier.weight(1f),
@@ -284,6 +320,7 @@ fun UserProfileOverlay(
                             GlassPrimaryButton(
                                 text = stringResource(R.string.action_unblock),
                                 icon = Icons.Rounded.Block,
+                                shape = CircleShape,
                                 containerColor = glass.surfaceMuted,
                                 contentColor = glass.textPrimary,
                                 onClick = { onToggleBlock(profile.id) },
@@ -291,12 +328,21 @@ fun UserProfileOverlay(
                             )
                         }
 
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = stringResource(R.string.profile_posts),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = glass.textPrimary,
-                        )
+                        Spacer(Modifier.height(18.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.profile_posts),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = glass.textPrimary,
+                            )
+                            if (!profile.isBlocked && posts.isNotEmpty()) {
+                                SGStatusPill(text = "${posts.size}", color = glass.accent)
+                            }
+                        }
                     }
                 }
 

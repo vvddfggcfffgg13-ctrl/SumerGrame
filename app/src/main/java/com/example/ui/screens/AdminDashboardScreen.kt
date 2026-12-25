@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -85,6 +85,7 @@ import com.example.domain.VerificationStatus
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
+import com.example.ui.components.IOSSettingsRow
 import com.example.ui.components.IOSSwitch
 import com.example.ui.components.LiquidAvatar
 import com.example.ui.components.LiquidGlassBackdrop
@@ -134,6 +135,7 @@ fun AdminDashboardScreen(
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
+    // Hard client-side defense-in-depth guard (backend RPCs also enforce developer role).
     if (myProfile?.isDeveloper != true) {
         LaunchedEffect(Unit) { onBack() }
         return
@@ -150,7 +152,6 @@ fun AdminDashboardScreen(
     var migrationSize by remember { mutableStateOf(0L) }
     var migrationName by remember { mutableStateOf("") }
     var migrationDryRun by remember { mutableStateOf(true) }
-    var pendingSuspendUser by remember { mutableStateOf<Profile?>(null) }
 
     val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -223,6 +224,12 @@ fun AdminDashboardScreen(
                             containerColor = glass.glassFill.copy(alpha = 0.72f),
                             labelColor = glass.textSecondary,
                         ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = glass.glassBorder,
+                            selectedBorderColor = glass.accent.copy(alpha = 0.55f),
+                        ),
                         shape = CircleShape,
                     )
                 }
@@ -246,6 +253,7 @@ fun AdminDashboardScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when (activeTab) {
+                    // Stats
                     0 -> {
                         item {
                             GlassCard(elevated = true) {
@@ -284,6 +292,7 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
+                    // Users Management
                     1 -> {
                         item {
                             var userQuery by remember { mutableStateOf("") }
@@ -315,7 +324,6 @@ fun AdminDashboardScreen(
                                         )
                                         Text(bidiLtr("@${user.username} · ${user.role.wireValue}"), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
                                         if (user.isSuspended) {
-                                            Spacer(Modifier.height(4.dp))
                                             SGStatusPill(stringResource(R.string.user_suspended_badge), color = glass.destructive)
                                         }
                                     }
@@ -327,7 +335,7 @@ fun AdminDashboardScreen(
                                         )
                                     }
                                     if (!user.isDeveloper) {
-                                        IconButton(onClick = { pendingSuspendUser = user }, modifier = Modifier.size(48.dp)) {
+                                        IconButton(onClick = { onToggleSuspend(user) }, modifier = Modifier.size(48.dp)) {
                                             Icon(
                                                 Icons.Rounded.Block,
                                                 contentDescription = "Toggle suspend",
@@ -341,10 +349,23 @@ fun AdminDashboardScreen(
                                     Text(stringResource(R.string.admin_badge_style), style = MaterialTheme.typography.labelSmall, color = glass.textSecondary)
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(VERIFIED_BADGE_STYLES) { st ->
+                                            val stActive = selectedStyle == st
                                             FilterChip(
-                                                selected = selectedStyle == st,
+                                                selected = stActive,
                                                 onClick = { selectedStyle = st },
                                                 label = { Text(st, style = MaterialTheme.typography.labelSmall) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = glass.accent.copy(alpha = 0.22f),
+                                                    selectedLabelColor = glass.accent,
+                                                    containerColor = glass.glassFill.copy(alpha = 0.72f),
+                                                    labelColor = glass.textSecondary,
+                                                ),
+                                                border = FilterChipDefaults.filterChipBorder(
+                                                    enabled = true,
+                                                    selected = stActive,
+                                                    borderColor = glass.glassBorder,
+                                                    selectedBorderColor = glass.accent.copy(alpha = 0.55f),
+                                                ),
                                                 shape = CircleShape,
                                             )
                                         }
@@ -352,10 +373,24 @@ fun AdminDashboardScreen(
                                     Text(stringResource(R.string.admin_badge_color), style = MaterialTheme.typography.labelSmall, color = glass.textSecondary)
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(VERIFIED_BADGE_COLORS) { ck ->
+                                            val ckActive = selectedColor == ck
+                                            val ckColor = SGColors.verifiedColor(ck)
                                             FilterChip(
-                                                selected = selectedColor == ck,
+                                                selected = ckActive,
                                                 onClick = { selectedColor = ck },
-                                                label = { Text(ck, style = MaterialTheme.typography.labelSmall, color = SGColors.verifiedColor(ck)) },
+                                                label = { Text(ck, style = MaterialTheme.typography.labelSmall, color = ckColor) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = ckColor.copy(alpha = 0.20f),
+                                                    selectedLabelColor = ckColor,
+                                                    containerColor = glass.glassFill.copy(alpha = 0.72f),
+                                                    labelColor = ckColor,
+                                                ),
+                                                border = FilterChipDefaults.filterChipBorder(
+                                                    enabled = true,
+                                                    selected = ckActive,
+                                                    borderColor = glass.glassBorder,
+                                                    selectedBorderColor = ckColor.copy(alpha = 0.65f),
+                                                ),
                                                 shape = CircleShape,
                                             )
                                         }
@@ -380,6 +415,7 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
+                    // Verifications Queue
                     2 -> {
                         if (verifications.isEmpty()) {
                             item { Text(stringResource(R.string.admin_empty_queue), color = glass.textSecondary) }
@@ -409,14 +445,7 @@ fun AdminDashboardScreen(
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = {
-                                            val styled = onReviewVerificationStyled
-                                            if (styled != null) {
-                                                styled(req, "approved", "Verified by developer", "seal", "blue")
-                                            } else {
-                                                onReviewVerification(req, "approved", "Verified by developer")
-                                            }
-                                        }) {
+                                        TextButton(onClick = { onReviewVerification(req, "approved", "Verified by developer") }) {
                                             Text(stringResource(R.string.admin_approve), color = glass.online)
                                         }
                                         TextButton(onClick = { onReviewVerification(req, "rejected", "Insufficient proof") }) {
@@ -432,6 +461,7 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
+                    // Reports & Moderation
                     3 -> {
                         if (reports.isEmpty()) {
                             item { Text(stringResource(R.string.admin_empty_queue), color = glass.textSecondary) }
@@ -462,6 +492,7 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
+                    // App Config
                     4 -> {
                         item {
                             var maintenance by remember(appConfig) { mutableStateOf(appConfig.maintenanceMode) }
@@ -504,6 +535,7 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
+                    // Live Diagnostics (developer-only)
                     5 -> {
                         item {
                             GlassCard {
@@ -546,6 +578,7 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
+                    // Database Migration Center (Edge Function only)
                     6 -> {
                         item {
                             GlassCard(elevated = true) {
@@ -561,7 +594,9 @@ fun AdminDashboardScreen(
                                 GlassPrimaryButton(
                                     text = stringResource(R.string.admin_migration_pick_file),
                                     icon = Icons.Rounded.UploadFile,
-                                    onClick = { docPicker.launch(arrayOf("*/*")) },
+                                    onClick = {
+                                        docPicker.launch(arrayOf("*/*"))
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                     testTag = "admin_pick_migration_file",
                                 )
@@ -668,6 +703,7 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
+                    // Audit Logs
                     else -> {
                         if (auditLogs.isEmpty()) {
                             item { Text(stringResource(R.string.admin_empty_queue), color = glass.textSecondary) }
@@ -689,44 +725,6 @@ fun AdminDashboardScreen(
             }
         }
     }
-
-    pendingSuspendUser?.let { target ->
-        AlertDialog(
-            onDismissRequest = { pendingSuspendUser = null },
-            containerColor = glass.glassElevated.copy(alpha = 0.96f),
-            title = {
-                Text(
-                    text = if (target.isSuspended) "فك إيقاف الحساب" else "إيقاف الحساب",
-                    color = glass.textPrimary,
-                )
-            },
-            text = {
-                Text(
-                    text = bidiLtr("@${target.username}"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = glass.textSecondary,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingSuspendUser = null
-                        onToggleSuspend(target)
-                    },
-                ) {
-                    Text(
-                        text = if (target.isSuspended) "فك الإيقاف" else "إيقاف",
-                        color = if (target.isSuspended) glass.online else glass.destructive,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingSuspendUser = null }) {
-                    Text(stringResource(R.string.action_cancel), color = glass.textSecondary)
-                }
-            },
-        )
-    }
 }
 
 @Composable
@@ -741,16 +739,14 @@ private fun StatTile(label: String, value: Int, tint: Color, modifier: Modifier 
 
 @Composable
 private fun ConfigSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val glass = SumerTheme.glass
-    Row(
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = glass.textPrimary, modifier = Modifier.weight(1f))
-        IOSSwitch(
-            checked = checked,
-            onCheckedChange = onChange,
-            activeColor = glass.accent,
-        )
-    }
+    IOSSettingsRow(
+        title = label,
+        trailing = {
+            IOSSwitch(
+                checked = checked,
+                onCheckedChange = onChange,
+                activeColor = SumerTheme.glass.accent,
+            )
+        },
+    )
 }

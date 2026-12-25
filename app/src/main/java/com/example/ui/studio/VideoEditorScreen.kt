@@ -136,7 +136,7 @@ fun VideoEditorScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF07070A))
+            .background(com.example.ui.theme.ObsidianBlack)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {

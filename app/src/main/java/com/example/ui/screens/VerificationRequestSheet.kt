@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Verified
@@ -25,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.VerificationRequest
@@ -45,7 +42,6 @@ import com.example.ui.components.GlassTextField
 import com.example.ui.components.SGStatusPill
 import com.example.ui.theme.SGColors
 import com.example.ui.theme.SumerTheme
-import com.example.ui.theme.bidiLtr
 
 /**
  * Modal sheet letting users submit a real verification request and track past decisions.
@@ -61,7 +57,6 @@ fun VerificationRequestSheet(
     onDismiss: () -> Unit,
 ) {
     val glass = SumerTheme.glass
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val categories = remember { listOf("creator", "public_figure", "business", "developer", "journalist") }
     var selectedCategory by remember { mutableStateOf("creator") }
     var reason by remember { mutableStateOf("") }
@@ -72,7 +67,7 @@ fun VerificationRequestSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = glass.glassElevated.copy(alpha = 0.97f),
     ) {
         Column(
@@ -110,8 +105,16 @@ fun VerificationRequestSheet(
                             onClick = { selectedCategory = cat },
                             label = { Text(cat.replace("_", " ").replaceFirstChar { it.uppercase() }) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SGColors.VerifiedBlue.copy(alpha = 0.2f),
+                                selectedContainerColor = SGColors.VerifiedBlue.copy(alpha = 0.22f),
                                 selectedLabelColor = SGColors.VerifiedBlue,
+                                containerColor = glass.glassFill.copy(alpha = 0.72f),
+                                labelColor = glass.textSecondary,
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = active,
+                                borderColor = glass.glassBorder,
+                                selectedBorderColor = SGColors.VerifiedBlue.copy(alpha = 0.55f),
                             ),
                             shape = CircleShape,
                         )
@@ -131,7 +134,6 @@ fun VerificationRequestSheet(
                     value = referenceUrl,
                     onValueChange = { referenceUrl = it },
                     label = stringResource(R.string.verification_url_hint),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     testTag = "verification_url_input",
                 )
                 Spacer(Modifier.height(14.dp))
@@ -139,7 +141,6 @@ fun VerificationRequestSheet(
                     text = stringResource(R.string.verification_submit_cta),
                     enabled = reason.trim().length >= 8,
                     loading = submitting,
-                    shape = CircleShape,
                     testTag = "verification_submit_button",
                     onClick = {
                         submitting = true
@@ -187,14 +188,6 @@ fun VerificationRequestSheet(
                         if (req.reason.isNotBlank()) {
                             Spacer(Modifier.height(4.dp))
                             Text(req.reason, style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
-                        }
-                        if (!req.referenceUrl.isNullOrBlank()) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = bidiLtr(req.referenceUrl),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = glass.textTertiary,
-                            )
                         }
                         if (!req.adminNote.isNullOrBlank()) {
                             Spacer(Modifier.height(4.dp))

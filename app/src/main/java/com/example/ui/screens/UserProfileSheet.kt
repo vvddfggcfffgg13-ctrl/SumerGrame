@@ -385,6 +385,7 @@ fun UserProfileOverlay(
         var reason by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showReportDialog = false },
+            shape = RoundedCornerShape(24.dp),
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.report_title), color = glass.textPrimary) },
             text = {

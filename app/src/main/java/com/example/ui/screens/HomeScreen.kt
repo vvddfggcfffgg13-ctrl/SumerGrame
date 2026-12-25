@@ -323,7 +323,8 @@ fun HomeScreen(
         ModalBottomSheet(
             onDismissRequest = { commentSheetPost = null },
             sheetState = sheetState,
-            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = glass.glassElevated.copy(alpha = 0.97f),
         ) {
             Column(
                 modifier = Modifier
@@ -427,6 +428,7 @@ fun HomeScreen(
         var reason by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { reportTargetPost = null },
+            shape = RoundedCornerShape(24.dp),
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.report_title), color = glass.textPrimary) },
             text = {
@@ -458,6 +460,7 @@ fun HomeScreen(
         var editedText by remember(post.id) { mutableStateOf(post.displayText) }
         AlertDialog(
             onDismissRequest = { editTargetPost = null },
+            shape = RoundedCornerShape(24.dp),
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.action_edit), color = glass.textPrimary) },
             text = {

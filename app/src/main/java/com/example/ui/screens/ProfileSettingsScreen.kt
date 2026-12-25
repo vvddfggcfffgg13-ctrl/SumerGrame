@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.WifiCalling3
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -100,6 +101,7 @@ import com.example.ui.components.IOSSettingsRow
 import com.example.ui.components.IOSSettingsSectionHeader
 import com.example.ui.components.IOSSwitch
 import com.example.ui.components.LiquidAvatar
+import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.NameWithBadge
 import com.example.ui.components.SumerSegmentedControl
 import com.example.ui.components.SumerTopHeader
@@ -403,6 +405,7 @@ fun ProfileScreen(
         var editedText by remember(post.id) { mutableStateOf(post.content) }
         AlertDialog(
             onDismissRequest = { editTargetPost = null },
+            shape = RoundedCornerShape(24.dp),
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.action_edit), color = glass.textPrimary) },
             text = {
@@ -442,7 +445,11 @@ fun ProfileScreen(
         var bio by remember { mutableStateOf(profile.bio) }
         var saving by remember { mutableStateOf(false) }
 
-        ModalBottomSheet(onDismissRequest = { showEditSheet = false }, containerColor = glass.glassElevated.copy(alpha = 0.97f)) {
+        ModalBottomSheet(
+            onDismissRequest = { showEditSheet = false },
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = glass.glassElevated.copy(alpha = 0.97f),
+        ) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp).verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.profile_edit), style = MaterialTheme.typography.titleLarge, color = glass.textPrimary)
                 Spacer(Modifier.height(12.dp))
@@ -493,7 +500,11 @@ fun ProfileScreen(
     }
 
     followSheetTitle?.let { title ->
-        ModalBottomSheet(onDismissRequest = { followSheetTitle = null }, containerColor = glass.glassElevated.copy(alpha = 0.97f)) {
+        ModalBottomSheet(
+            onDismissRequest = { followSheetTitle = null },
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = glass.glassElevated.copy(alpha = 0.97f),
+        ) {
             Column(Modifier.padding(16.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = glass.textPrimary)
                 Spacer(Modifier.height(10.dp))
@@ -567,7 +578,8 @@ fun NotificationsOverlay(
 ) {
     BackHandler { onClose() }
     val glass = SumerTheme.glass
-    Column(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
         SumerTopHeader(
             title = stringResource(R.string.notifications_title),
             leading = {
@@ -624,6 +636,7 @@ fun NotificationsOverlay(
                 }
             }
         }
+    }
     }
 }
 
@@ -712,7 +725,8 @@ fun SettingsScreen(
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var hiddenWordsDraft by remember(preferences.hiddenWords) { mutableStateOf(preferences.hiddenWords.joinToString(", ")) }
 
-    Column(modifier = Modifier.fillMaxSize().background(glass.canvas)) {
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
         SumerTopHeader(
             title = stringResource(R.string.settings_title),
             leading = {
@@ -919,10 +933,23 @@ fun SettingsScreen(
                             Text(stringResource(R.string.story_privacy_title), style = MaterialTheme.typography.labelLarge, color = glass.textSecondary)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(StoryPrivacy.entries) { p ->
+                                    val spActive = preferences.defaultStoryPrivacy == p
                                     FilterChip(
-                                        selected = preferences.defaultStoryPrivacy == p,
+                                        selected = spActive,
                                         onClick = { onSetDefaultStoryPrivacy(p) },
                                         label = { Text(p.wireValue.replaceFirstChar { it.uppercase() }) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = glass.accent.copy(alpha = 0.22f),
+                                            selectedLabelColor = glass.accent,
+                                            containerColor = glass.glassFill.copy(alpha = 0.72f),
+                                            labelColor = glass.textSecondary,
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = spActive,
+                                            borderColor = glass.glassBorder,
+                                            selectedBorderColor = glass.accent.copy(alpha = 0.55f),
+                                        ),
                                         shape = CircleShape,
                                     )
                                 }
@@ -1005,10 +1032,23 @@ fun SettingsScreen(
                             Text(stringResource(R.string.settings_media_quality), style = MaterialTheme.typography.labelLarge, color = glass.textSecondary)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(MediaQuality.entries) { q ->
+                                    val mqActive = preferences.mediaQuality == q
                                     FilterChip(
-                                        selected = preferences.mediaQuality == q,
+                                        selected = mqActive,
                                         onClick = { onSetMediaQuality(q) },
                                         label = { Text(q.wireValue.replace("_", " ").replaceFirstChar { it.uppercase() }) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = glass.accent.copy(alpha = 0.22f),
+                                            selectedLabelColor = glass.accent,
+                                            containerColor = glass.glassFill.copy(alpha = 0.72f),
+                                            labelColor = glass.textSecondary,
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = mqActive,
+                                            borderColor = glass.glassBorder,
+                                            selectedBorderColor = glass.accent.copy(alpha = 0.55f),
+                                        ),
                                         shape = CircleShape,
                                     )
                                 }
@@ -1033,9 +1073,14 @@ fun SettingsScreen(
             }
         }
     }
+    }
 
     if (showBlockedSheet) {
-        ModalBottomSheet(onDismissRequest = { showBlockedSheet = false }, containerColor = glass.glassElevated.copy(alpha = 0.97f)) {
+        ModalBottomSheet(
+            onDismissRequest = { showBlockedSheet = false },
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = glass.glassElevated.copy(alpha = 0.97f),
+        ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
                 Text(stringResource(R.string.settings_blocked_users), style = MaterialTheme.typography.titleLarge, color = glass.textPrimary)
                 Spacer(Modifier.height(10.dp))
@@ -1064,6 +1109,7 @@ fun SettingsScreen(
         var newEmail by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showChangeEmailDialog = false },
+            shape = RoundedCornerShape(24.dp),
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.settings_change_email), color = glass.textPrimary) },
             text = { GlassTextField(newEmail, { newEmail = it }, stringResource(R.string.auth_email)) },
@@ -1085,6 +1131,7 @@ fun SettingsScreen(
         var newPass by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showChangePasswordDialog = false },
+            shape = RoundedCornerShape(24.dp),
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.settings_change_password), color = glass.textPrimary) },
             text = { GlassTextField(newPass, { newPass = it }, stringResource(R.string.auth_password)) },
@@ -1109,10 +1156,23 @@ private fun ScopeChipRow(label: String, selected: PrivacyScope, onSelect: (Priva
     Text(label, style = MaterialTheme.typography.labelLarge, color = glass.textSecondary)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(PrivacyScope.entries) { s ->
+            val scActive = selected == s
             FilterChip(
-                selected = selected == s,
+                selected = scActive,
                 onClick = { onSelect(s) },
                 label = { Text(s.wireValue.replaceFirstChar { it.uppercase() }) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = glass.accent.copy(alpha = 0.22f),
+                    selectedLabelColor = glass.accent,
+                    containerColor = glass.glassFill.copy(alpha = 0.72f),
+                    labelColor = glass.textSecondary,
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = scActive,
+                    borderColor = glass.glassBorder,
+                    selectedBorderColor = glass.accent.copy(alpha = 0.55f),
+                ),
                 shape = CircleShape,
             )
         }

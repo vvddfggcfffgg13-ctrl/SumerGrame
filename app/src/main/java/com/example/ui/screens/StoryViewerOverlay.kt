@@ -448,7 +448,8 @@ fun StoryViewerOverlay(
         }
         ModalBottomSheet(
             onDismissRequest = { showViewersSheet = false },
-            containerColor = glass.glassElevated.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = glass.glassElevated.copy(alpha = 0.97f),
         ) {
             Column(
                 modifier = Modifier

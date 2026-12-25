@@ -61,6 +61,7 @@ import com.example.R
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
+import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.SumerGramLogoMark
 import com.example.ui.theme.SumerTheme
 import com.example.ui.viewmodel.AuthUiState
@@ -103,11 +104,7 @@ fun AuthScreen(
     val errDisplayName = stringResource(R.string.auth_error_display_name)
     val errUsername = stringResource(R.string.auth_error_username)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(glass.canvas),
-    ) {
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -367,6 +364,7 @@ fun AuthScreen(
         var resetErr by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
+            shape = RoundedCornerShape(24.dp),
             containerColor = glass.glassElevated.copy(alpha = 0.96f),
             title = { Text(stringResource(R.string.auth_reset_title), color = glass.textPrimary) },
             text = {

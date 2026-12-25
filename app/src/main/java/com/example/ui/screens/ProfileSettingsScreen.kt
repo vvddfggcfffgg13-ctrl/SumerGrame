@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -59,10 +57,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,7 +69,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -96,7 +95,6 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.IOSHairlineDivider
-import com.example.ui.components.IOSIconTile
 import com.example.ui.components.IOSSettingsGroup
 import com.example.ui.components.IOSSettingsRow
 import com.example.ui.components.IOSSettingsSectionHeader
@@ -112,6 +110,9 @@ import com.example.ui.theme.SumerTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.bidiLtr
 import com.example.ui.theme.tabular
+import java.util.Locale
+
+private val IosAccentBlue = Color(0xFF0A84FF)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,6 +121,8 @@ fun ProfileScreen(
     myPosts: List<Post>,
     savedPosts: List<Post>,
     followList: List<Profile>,
+    isRefreshing: Boolean = false,
+    onRefreshProfile: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenVerification: () -> Unit = {},
@@ -137,7 +140,7 @@ fun ProfileScreen(
     onDeletePost: (Post) -> Unit = {},
     onTogglePinPost: (Post) -> Unit = {},
     onShowMessage: (String) -> Unit,
-    contentBottomPadding: Dp = 100.dp,
+    contentBottomPadding: Dp = 104.dp,
 ) {
     val glass = SumerTheme.glass
     var tab by remember { mutableIntStateOf(0) } // 0=Posts, 1=Media, 2=Saved
@@ -148,7 +151,6 @@ fun ProfileScreen(
     var followSheetTitle by remember { mutableStateOf<String?>(null) }
     var editTargetPost by remember { mutableStateOf<Post?>(null) }
 
-    // Inline Media Studio for Avatar / Cover
     activeStudioMode?.let { sMode ->
         MediaStudioScreen(
             mode = sMode,
@@ -171,7 +173,7 @@ fun ProfileScreen(
             actions = {
                 if (profile?.isDeveloper == true) {
                     IconButton(onClick = onOpenAdminDashboard, modifier = Modifier.size(48.dp).testTag("profile_admin_button")) {
-                        Icon(Icons.Rounded.AdminPanelSettings, contentDescription = stringResource(R.string.admin_dashboard_title), tint = glass.accent)
+                        Icon(Icons.Rounded.AdminPanelSettings, contentDescription = stringResource(R.string.admin_dashboard_title), tint = IosAccentBlue)
                     }
                 }
                 IconButton(onClick = onOpenNotifications, modifier = Modifier.size(48.dp)) {
@@ -183,32 +185,35 @@ fun ProfileScreen(
             },
         )
 
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = contentBottomPadding),
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefreshProfile,
             modifier = Modifier.fillMaxSize(),
         ) {
-            item {
-                // Cover + Avatar Header
-                Box(modifier = Modifier.fillMaxWidth()) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = contentBottomPadding),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item {
                     val coverUrl = profile?.coverUrl
                     if (!coverUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = coverUrl,
                             contentDescription = "Cover image",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().height(150.dp),
+                            modifier = Modifier.fillMaxWidth().height(128.dp),
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(144.dp)
+                                .height(104.dp)
                                 .background(
-                                    androidx.compose.ui.graphics.Brush.linearGradient(
+                                    Brush.linearGradient(
                                         listOf(
-                                            glass.accent.copy(alpha = if (glass.isDark) 0.24f else 0.14f),
+                                            IosAccentBlue.copy(alpha = if (glass.isDark) 0.24f else 0.14f),
                                             glass.accentSecondary.copy(alpha = if (glass.isDark) 0.16f else 0.10f),
-                                            glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.55f else 0.65f),
+                                            glass.surfaceMuted.copy(alpha = if (glass.isDark) 0.62f else 0.72f),
                                         )
                                     )
                                 ),
@@ -222,164 +227,172 @@ fun ProfileScreen(
                             )
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 18.dp, top = 106.dp)
-                            .clip(CircleShape)
-                            .background(glass.canvas)
-                            .padding(4.dp),
-                    ) {
-                        LiquidAvatar(profile?.avatarUrl, profile?.displayName ?: "S", size = 84.dp)
-                    }
-                }
 
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            NameWithBadge(
-                                name = profile?.resolvedFullName ?: "SumerGram Member",
-                                isVerified = profile?.isVerified == true,
-                                verifiedStyle = profile?.verifiedStyle,
-                                verifiedColorKey = profile?.verifiedColorKey,
-                                isDeveloper = profile?.isDeveloper == true,
-                                style = MaterialTheme.typography.headlineSmall,
-                                badgeSize = 20.dp,
-                            )
-                            Text(
-                                text = bidiLtr("@${profile?.username ?: "member"}"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = glass.textSecondary,
-                            )
-                            if (profile?.isDeveloper == true) {
-                                Spacer(Modifier.height(4.dp))
-                                DeveloperBadge()
-                            }
-                        }
-                        GlassPrimaryButton(
-                            text = stringResource(R.string.profile_edit),
-                            onClick = { showEditSheet = true },
-                            testTag = "profile_edit_button",
-                        )
-                    }
+                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                        val followersTitle = stringResource(R.string.profile_followers)
+                        val followingTitle = stringResource(R.string.profile_following)
 
-                    val bioText = profile?.bio
-                    if (!bioText.isNullOrBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(bioText, style = MaterialTheme.typography.bodyMedium, color = glass.textSecondary)
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Instagram-style header row: avatar + posts + followers + following
                         Row(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(CircleShape)
-                                .background(SGColors.VerifiedBlue.copy(alpha = 0.14f))
-                                .border(0.75.dp, SGColors.VerifiedBlue.copy(alpha = 0.35f), CircleShape)
-                                .clickable(onClick = onOpenVerification)
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                                .testTag("profile_verification_button"),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = SGColors.VerifiedBlue, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = if (profile?.isVerified == true) stringResource(R.string.verification_verified_label) else stringResource(R.string.verification_request_cta),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SGColors.VerifiedBlue,
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(glass.canvas)
+                                    .padding(3.dp),
+                            ) {
+                                LiquidAvatar(profile?.avatarUrl, profile?.displayName ?: "S", size = 82.dp)
+                            }
+                            Spacer(Modifier.width(16.dp))
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                StatColumn(stringResource(R.string.profile_posts), myPosts.size)
+                                StatColumn(followersTitle, profile?.followersCount ?: 0) {
+                                    onLoadFollowers()
+                                    followSheetTitle = followersTitle
+                                }
+                                StatColumn(followingTitle, profile?.followingCount ?: 0) {
+                                    onLoadFollowing()
+                                    followSheetTitle = followingTitle
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                NameWithBadge(
+                                    name = profile?.resolvedFullName ?: "SumerGram Member",
+                                    isVerified = profile?.isVerified == true,
+                                    verifiedStyle = profile?.verifiedStyle,
+                                    verifiedColorKey = profile?.verifiedColorKey,
+                                    isDeveloper = profile?.isDeveloper == true,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    badgeSize = 19.dp,
+                                )
+                                Text(
+                                    text = bidiLtr("@${profile?.username ?: "member"}"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = glass.textSecondary,
+                                )
+                                if (profile?.isDeveloper == true) {
+                                    Spacer(Modifier.height(4.dp))
+                                    DeveloperBadge()
+                                }
+                            }
+                            GlassPrimaryButton(
+                                text = stringResource(R.string.profile_edit),
+                                onClick = { showEditSheet = true },
+                                testTag = "profile_edit_button",
                             )
                         }
-                        if (profile?.isDeveloper == true) {
+
+                        val bioText = profile?.bio
+                        if (!bioText.isNullOrBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(bioText, style = MaterialTheme.typography.bodyMedium, color = glass.textSecondary)
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
+                                    .defaultMinSize(minHeight = 44.dp)
                                     .clip(CircleShape)
-                                    .background(glass.accent.copy(alpha = 0.14f))
-                                    .border(0.75.dp, glass.accent.copy(alpha = 0.35f), CircleShape)
-                                    .clickable(onClick = onOpenAdminDashboard)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .background(IosAccentBlue.copy(alpha = 0.14f))
+                                    .border(0.75.dp, IosAccentBlue.copy(alpha = 0.35f), CircleShape)
+                                    .clickable(onClick = onOpenVerification)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .testTag("profile_verification_button"),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = glass.accent, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Verified, contentDescription = null, tint = IosAccentBlue, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = stringResource(R.string.admin_open_console),
+                                    text = if (profile?.isVerified == true) stringResource(R.string.verification_verified_label) else stringResource(R.string.verification_request_cta),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = glass.accent,
+                                    color = IosAccentBlue,
                                 )
                             }
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-
-                    val followersTitle = stringResource(R.string.profile_followers)
-                    val followingTitle = stringResource(R.string.profile_following)
-                    GlassCard(contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            StatColumn(stringResource(R.string.profile_posts), myPosts.size)
-                            StatColumn(followersTitle, profile?.followersCount ?: 0) {
-                                onLoadFollowers()
-                                followSheetTitle = followersTitle
+                            if (profile?.isDeveloper == true) {
+                                Row(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .clip(CircleShape)
+                                        .background(glass.accent.copy(alpha = 0.14f))
+                                        .border(0.75.dp, glass.accent.copy(alpha = 0.35f), CircleShape)
+                                        .clickable(onClick = onOpenAdminDashboard)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = glass.accent, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.admin_open_console),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = glass.accent,
+                                    )
+                                }
                             }
-                            StatColumn(followingTitle, profile?.followingCount ?: 0) {
-                                onLoadFollowing()
-                                followSheetTitle = followingTitle
-                            }
                         }
-                    }
 
-                    Spacer(Modifier.height(14.dp))
-                    SumerSegmentedControl(
-                        options = listOf(
-                            stringResource(R.string.profile_posts),
-                            stringResource(R.string.profile_media),
-                            stringResource(R.string.profile_saved),
-                        ),
-                        icons = listOf(Icons.Outlined.GridView, Icons.Outlined.PhotoLibrary, Icons.Outlined.BookmarkBorder),
-                        selectedIndex = tab,
-                        onSelect = { tab = it },
-                        testTagPrefix = "profile_tab",
-                    )
-                }
-            }
-
-            val itemsList = when (tab) {
-                0 -> myPosts
-                1 -> mediaPosts
-                else -> savedPosts
-            }
-            if (itemsList.isEmpty()) {
-                item {
-                    EmptyStateView(
-                        icon = when (tab) {
-                            0 -> Icons.Outlined.GridView
-                            1 -> Icons.Outlined.PhotoLibrary
-                            else -> Icons.Outlined.BookmarkBorder
-                        },
-                        title = when (tab) {
-                            0 -> stringResource(R.string.profile_posts)
-                            1 -> stringResource(R.string.profile_media)
-                            else -> stringResource(R.string.profile_saved)
-                        },
-                        body = stringResource(R.string.feed_empty_body),
-                    )
-                }
-            } else {
-                items(itemsList, key = { it.id }) { post ->
-                    Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                        PostFeedCard(
-                            post = post,
-                            isOwnPost = post.authorId == profile?.id,
-                            onLike = { onLikePost(post) },
-                            onSave = { onSavePost(post) },
-                            onComment = { onCommentPost(post) },
-                            onReport = { onReportPost(post) },
-                            onBlock = { onBlockUser(post.authorId) },
-                            onEdit = { editTargetPost = post },
-                            onDelete = { onDeletePost(post) },
-                            onTogglePin = { onTogglePinPost(post) },
+                        Spacer(Modifier.height(14.dp))
+                        SumerSegmentedControl(
+                            options = listOf(
+                                stringResource(R.string.profile_posts),
+                                stringResource(R.string.profile_media),
+                                stringResource(R.string.profile_saved),
+                            ),
+                            icons = listOf(Icons.Outlined.GridView, Icons.Outlined.PhotoLibrary, Icons.Outlined.BookmarkBorder),
+                            selectedIndex = tab,
+                            onSelect = { tab = it },
+                            testTagPrefix = "profile_tab",
                         )
+                    }
+                }
+
+                val itemsList = when (tab) {
+                    0 -> myPosts
+                    1 -> mediaPosts
+                    else -> savedPosts
+                }
+                if (itemsList.isEmpty()) {
+                    item {
+                        EmptyStateView(
+                            icon = when (tab) {
+                                0 -> Icons.Outlined.GridView
+                                1 -> Icons.Outlined.PhotoLibrary
+                                else -> Icons.Outlined.BookmarkBorder
+                            },
+                            title = when (tab) {
+                                0 -> stringResource(R.string.profile_posts)
+                                1 -> stringResource(R.string.profile_media)
+                                else -> stringResource(R.string.profile_saved)
+                            },
+                            body = stringResource(R.string.feed_empty_body),
+                        )
+                    }
+                } else {
+                    items(itemsList, key = { it.id }) { post ->
+                        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                            PostFeedCard(
+                                post = post,
+                                isOwnPost = post.authorId == profile?.id,
+                                onLike = { onLikePost(post) },
+                                onSave = { onSavePost(post) },
+                                onComment = { onCommentPost(post) },
+                                onReport = { onReportPost(post) },
+                                onBlock = { onBlockUser(post.authorId) },
+                                onEdit = { editTargetPost = post },
+                                onDelete = { onDeletePost(post) },
+                                onTogglePin = { onTogglePinPost(post) },
+                            )
+                        }
                     }
                 }
             }
@@ -511,19 +524,37 @@ fun ProfileScreen(
     }
 }
 
+private fun formatCompactCount(count: Int): String = when {
+    count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000f)
+    count >= 1_000 -> String.format(Locale.US, "%.1fK", count / 1_000f)
+    else -> count.toString()
+}
+
 @Composable
 private fun StatColumn(label: String, count: Int, onClick: (() -> Unit)? = null) {
     val glass = SumerTheme.glass
     Column(
         modifier = Modifier
-            .defaultMinSize(minWidth = 72.dp, minHeight = 48.dp)
+            .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("$count", style = MaterialTheme.typography.titleLarge.tabular(), fontWeight = FontWeight.Bold, color = glass.textPrimary)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = glass.textSecondary)
+        Text(
+            text = bidiLtr(formatCompactCount(count)),
+            style = MaterialTheme.typography.titleMedium.tabular(),
+            fontWeight = FontWeight.Bold,
+            color = glass.textPrimary,
+            maxLines = 1,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = glass.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -695,7 +726,6 @@ fun SettingsScreen(
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Developer Admin Shortcut (strictly hidden from non-developers)
             if (isDeveloper) {
                 item {
                     IOSSettingsGroup(elevated = true) {
@@ -711,7 +741,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Multi-Account Switcher
             item {
                 GlassCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -749,7 +778,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Appearance & Accessibility (iOS Inset Grouped)
             item {
                 Column {
                     IOSSettingsSectionHeader(stringResource(R.string.settings_appearance))
@@ -809,7 +837,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Security (iOS Inset Grouped)
             item {
                 Column {
                     IOSSettingsSectionHeader(stringResource(R.string.settings_security))
@@ -852,7 +879,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Privacy & Safety (iOS Inset Grouped)
             item {
                 Column {
                     IOSSettingsSectionHeader(stringResource(R.string.settings_privacy))
@@ -923,7 +949,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Notifications (iOS Inset Grouped)
             item {
                 Column {
                     IOSSettingsSectionHeader(stringResource(R.string.notifications_title))
@@ -959,7 +984,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Storage & Media Quality (iOS Inset Grouped)
             item {
                 Column {
                     IOSSettingsSectionHeader(stringResource(R.string.settings_storage))
@@ -994,7 +1018,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Sign Out (iOS Inset Button)
             item {
                 IOSSettingsGroup {
                     IOSSettingsRow(
@@ -1100,7 +1123,7 @@ private fun ScopeChipRow(label: String, selected: PrivacyScope, onSelect: (Priva
 private fun ToggleRow(
     label: String,
     checked: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    icon: ImageVector? = null,
     iconBackground: Color = SumerTheme.glass.accent,
     onChange: (Boolean) -> Unit,
 ) {
